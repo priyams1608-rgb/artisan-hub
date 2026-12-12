@@ -1,4 +1,4 @@
-﻿document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', () => {
   let currentUser = JSON.parse(localStorage.getItem('ah_user') || 'null');
   let authToken = localStorage.getItem('ah_token') || '';
   let artworks = [];
@@ -24,7 +24,7 @@
         'Sign in or register to browse live studio availability, add complimentary gift wrap at checkout, and pay via exact-amount UPI.',
       highlights: [
         'Live stock counts updated directly by studio artists',
-        'Complimentary gift wrap option (â‚¹0)',
+        'Complimentary gift wrap option (₹0)',
         'Instant downloadable official invoice & 24-hour cancellation window',
       ],
       ctaLabel: 'Browse Original Artworks â†’',
@@ -55,7 +55,7 @@
       caption: 'Video Masterclasses Uploaded by Our Studio Seller',
       title: 'Learn Through Video & Studio Q&A',
       story:
-        'Sign in or register to watch studio video lessons uploaded by our sellerâ€”and post your questions in the lesson Q&A chatbox.',
+        'Sign in or register to watch studio video lessons uploaded by our seller—and post your questions in the lesson Q&A chatbox.',
       highlights: [
         'Original studio videos managed directly by the seller',
         'Built-in Studio Q&A Chatbox on every video lesson',
@@ -443,10 +443,10 @@
           <div class="artwork-info">
             <span class="artwork-cat">${art.category}</span>
             <h3>${art.title}</h3>
-            <div class="artwork-meta">${art.medium || ''} â€¢ ${art.dimensions || ''}</div>
+            <div class="artwork-meta">${art.medium || ''} • ${art.dimensions || ''}</div>
             <p class="artwork-desc">${art.description || ''}</p>
             <div class="artwork-bottom">
-              <span class="artwork-price">â‚¹${Number(art.price).toLocaleString('en-IN')}</span>
+              <span class="artwork-price">₹${Number(art.price).toLocaleString('en-IN')}</span>
               <button class="btn btn-primary btn-sm add-to-cart-btn" data-id="${art.id}" ${outOfStock ? 'disabled' : ''}>
                 ${outOfStock ? 'Unavailable' : 'Add to Cart'}
               </button>
@@ -494,7 +494,7 @@
 
     if (cart.length === 0) {
       container.innerHTML = `<p style="color:var(--text-muted);text-align:center;margin-top:40px;">Your cart is empty.</p>`;
-      totalEl.textContent = 'â‚¹0';
+      totalEl.textContent = '₹0';
       return;
     }
 
@@ -507,7 +507,7 @@
         <div class="cart-item-row">
           <div>
             <strong>${item.title}</strong>
-            <div style="font-size:0.82rem;color:var(--text-muted);">â‚¹${Number(item.price).toLocaleString('en-IN')} Ã— ${item.quantity}</div>
+            <div style="font-size:0.82rem;color:var(--text-muted);">₹${Number(item.price).toLocaleString('en-IN')} Ã— ${item.quantity}</div>
           </div>
           <div class="cart-qty-controls">
             <button class="qty-btn" data-action="dec" data-id="${item.id}">-</button>
@@ -518,7 +518,7 @@
       })
       .join('');
 
-    totalEl.textContent = `â‚¹${grandTotal.toLocaleString('en-IN')}`;
+    totalEl.textContent = `₹${grandTotal.toLocaleString('en-IN')}`;
 
     container.querySelectorAll('.qty-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -613,8 +613,8 @@
     const exactTotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
     renderDynamicExactAmountQr(exactTotal);
 
-    document.getElementById('upiExactAmountDisplay').textContent = `â‚¹${exactTotal.toLocaleString('en-IN')}`;
-    document.getElementById('upiQrLockNoteAmount').textContent = `â‚¹${exactTotal.toLocaleString('en-IN')}`;
+    document.getElementById('upiExactAmountDisplay').textContent = `₹${exactTotal.toLocaleString('en-IN')}`;
+    document.getElementById('upiQrLockNoteAmount').textContent = `₹${exactTotal.toLocaleString('en-IN')}`;
     modalGiftWrapCheckbox.checked = giftWrapCheckbox.checked;
     modalGiftNoteWrapper.classList.toggle('hidden', !giftWrapCheckbox.checked);
     modalGiftNoteInput.value = giftNoteInput.value;
@@ -690,14 +690,14 @@
         <tr>
           <td>${item.title} (${item.category})</td>
           <td>${item.quantity}</td>
-          <td>â‚¹${Number(item.price).toLocaleString('en-IN')}</td>
-          <td>â‚¹${Number(item.subtotal).toLocaleString('en-IN')}</td>
+          <td>₹${Number(item.price).toLocaleString('en-IN')}</td>
+          <td>₹${Number(item.subtotal).toLocaleString('en-IN')}</td>
         </tr>`
       )
       .join('');
 
     document.getElementById('slipGiftWrapStatus').textContent = order.gift_wrap
-      ? 'Yes â€” Free (â‚¹0)'
+      ? 'Yes — Free (₹0)'
       : 'No';
 
     const noteRow = document.getElementById('slipGiftNoteRow');
@@ -708,7 +708,7 @@
       noteRow.classList.add('hidden');
     }
 
-    document.getElementById('slipTotalPaid').textContent = `â‚¹${Number(order.paid_amount).toLocaleString('en-IN')}`;
+    document.getElementById('slipTotalPaid').textContent = `₹${Number(order.paid_amount).toLocaleString('en-IN')}`;
     openModal('orderReceiptModal');
   }
 
@@ -716,7 +716,7 @@
     if (!lastConfirmedOrder) return;
     const o = lastConfirmedOrder;
     const itemsRows = o.items
-      .map((i) => `<tr><td>${i.title} (${i.category})</td><td>${i.quantity}</td><td>â‚¹${i.price}</td><td>â‚¹${i.subtotal}</td></tr>`)
+      .map((i) => `<tr><td>${i.title} (${i.category})</td><td>${i.quantity}</td><td>₹${i.price}</td><td>₹${i.subtotal}</td></tr>`)
       .join('');
 
     const billHtml = `<!DOCTYPE html>
@@ -729,13 +729,13 @@
   th,td{padding:10px;border-bottom:1px solid #e3d6c6;text-align:left;} th{background:#f2e8da;}
   .policy{background:#fff4e5;border-left:4px solid #b85d19;padding:12px;font-size:13px;}
 </style></head><body>
-  <h1>ARTISAN HUB STUDIO â€” OFFICIAL INVOICE</h1>
-  <div class="sub">Sketch â€¢ Crochet â€¢ Paint â€¢ Learn</div>
+  <h1>ARTISAN HUB STUDIO — OFFICIAL INVOICE</h1>
+  <div class="sub">Sketch • Crochet • Paint • Learn</div>
   <div class="box">
     <div><strong>Order ID:</strong> ${o.order_code} &nbsp;|&nbsp; <strong>Date:</strong> ${o.created_at}</div>
     <div><strong>Customer:</strong> ${o.customer_name} (${o.customer_email})</div>
     <div><strong>UPI Transaction ID (UTR):</strong> ${o.transaction_id}</div>
-    <div><strong>Gift Wrap:</strong> ${o.gift_wrap ? 'Yes â€” Free (â‚¹0)' : 'No'} ${
+    <div><strong>Gift Wrap:</strong> ${o.gift_wrap ? 'Yes — Free (₹0)' : 'No'} ${
       o.gift_note ? `| <strong>Gift Note:</strong> "${o.gift_note}"` : ''
     }</div>
   </div>
@@ -743,7 +743,7 @@
     <thead><tr><th>Artwork</th><th>Qty</th><th>Unit Price</th><th>Subtotal</th></tr></thead>
     <tbody>${itemsRows}</tbody>
   </table>
-  <h3>Exact Amount Paid: â‚¹${Number(o.paid_amount).toLocaleString('en-IN')}</h3>
+  <h3>Exact Amount Paid: ₹${Number(o.paid_amount).toLocaleString('en-IN')}</h3>
   <div class="policy"><strong>Cancellation Policy:</strong> Cancellation is possible within 24 hours of order confirmation.</div>
   <script>window.onload = function(){ window.print(); };</script>
 </body></html>`;
@@ -953,14 +953,14 @@
               <li><strong>Date:</strong> ${ws.date_label}</li>
               <li><strong>Time:</strong> ${ws.time_label}</li>
               <li><strong>Format:</strong> ${ws.location_label}</li>
-              <li><strong>Workshop Fee:</strong> â‚¹${Number(ws.fee).toLocaleString('en-IN')}</li>
+              <li><strong>Workshop Fee:</strong> ₹${Number(ws.fee).toLocaleString('en-IN')}</li>
             </ul>
           </div>
           <button
             class="btn btn-primary full-width book-ws-btn"
             data-id="${ws.id}"
             data-title="${ws.title}"
-            data-meta="${ws.date_label} â€¢ ${ws.time_label}"
+            data-meta="${ws.date_label} • ${ws.time_label}"
             ${ws.seats_left <= 0 ? 'disabled' : ''}
           >
             ${ws.seats_left > 0 ? 'Reserve Seat' : 'Sold Out'}
@@ -1185,7 +1185,7 @@
           <td><strong>${v.title}</strong></td>
           <td>${v.tag}</td>
           <td>${v.video_type === 'local' ? 'Uploaded Video File' : 'External / YouTube Link'}</td>
-          <td>${v.duration || 'â€”'}</td>
+          <td>${v.duration || '—'}</td>
           <td><button class="btn btn-outline btn-sm delete-video-btn" data-id="${v.id}">Delete Video</button></td>
         </tr>`
       )
@@ -1242,7 +1242,7 @@
         <tr>
           <td><strong>${art.title}</strong></td>
           <td>${art.category}</td>
-          <td>â‚¹${Number(art.price).toLocaleString('en-IN')}</td>
+          <td>₹${Number(art.price).toLocaleString('en-IN')}</td>
           <td><strong>${art.stock}</strong></td>
           <td>
             <div class="stock-update-inline">
@@ -1294,7 +1294,7 @@
           <td><strong>${ws.title}</strong></td>
           <td>${ws.instructor}</td>
           <td>${ws.date_label}<br><small>${ws.time_label}</small></td>
-          <td>â‚¹${Number(ws.fee).toLocaleString('en-IN')}</td>
+          <td>₹${Number(ws.fee).toLocaleString('en-IN')}</td>
           <td>${ws.seats_left}</td>
           <td><button class="btn btn-outline btn-sm delete-ws-btn" data-id="${ws.id}">Remove</button></td>
         </tr>`
@@ -1358,7 +1358,7 @@
           <td><strong>${o.order_code}</strong></td>
           <td>${o.customer_name}<br><small>${o.customer_email}</small></td>
           <td>${o.gift_wrap ? `Yes (Free)${o.gift_note ? `<br><small>"${o.gift_note}"</small>` : ''}` : 'No'}</td>
-          <td><strong>â‚¹${Number(o.paid_amount).toLocaleString('en-IN')}</strong></td>
+          <td><strong>₹${Number(o.paid_amount).toLocaleString('en-IN')}</strong></td>
           <td><code>${o.transaction_id}</code></td>
           <td>${o.created_at}</td>
         </tr>`
