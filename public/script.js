@@ -27,7 +27,7 @@ document.addEventListener('DOMContentLoaded', () => {
         'Complimentary gift wrap option (₹0)',
         'Instant downloadable official invoice & 24-hour cancellation window',
       ],
-      ctaLabel: 'Browse Original Artworks â†’',
+      ctaLabel: 'Browse Original Artworks →',
       action: () => requireLoginThenNavigate({ type: 'gallery', category: 'All' }),
     },
     {
@@ -44,7 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
         'Choose Acrylic Painting, Graphite Portrait, or Cotton Crochet',
         'Direct response within 24 hours of inquiry',
       ],
-      ctaLabel: 'Request Custom Artwork â†’',
+      ctaLabel: 'Request Custom Artwork →',
       action: () => openModal('customCommissionModal'),
     },
     {
@@ -61,7 +61,7 @@ document.addEventListener('DOMContentLoaded', () => {
         'Built-in Studio Q&A Chatbox on every video lesson',
         'Direct answers from Artisan Hub studio instructors',
       ],
-      ctaLabel: 'Open Video Masterclasses â†’',
+      ctaLabel: 'Open Video Masterclasses →',
       action: () => requireLoginThenNavigate({ type: 'video' }),
     },
     {
@@ -78,7 +78,7 @@ document.addEventListener('DOMContentLoaded', () => {
         'Real-time seat counter and instant booking confirmation',
         'Scheduled directly from the Seller Studio Dashboard',
       ],
-      ctaLabel: 'View Live Workshops â†’',
+      ctaLabel: 'View Live Workshops →',
       action: () => openWorkshopAcademy(),
     },
   ];
@@ -507,7 +507,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="cart-item-row">
           <div>
             <strong>${item.title}</strong>
-            <div style="font-size:0.82rem;color:var(--text-muted);">₹${Number(item.price).toLocaleString('en-IN')} Ã— ${item.quantity}</div>
+            <div style="font-size:0.82rem;color:var(--text-muted);">₹${Number(item.price).toLocaleString('en-IN')} × ${item.quantity}</div>
           </div>
           <div class="cart-qty-controls">
             <button class="qty-btn" data-action="dec" data-id="${item.id}">-</button>
@@ -855,7 +855,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="qa-thread-item">
             <div class="qa-q-top">
               <strong>${q.asker_name}</strong>
-              <span style="color:var(--text-muted);">${hasAnswer ? 'âœ“ Answered' : 'Open'}</span>
+              <span style="color:var(--text-muted);">${hasAnswer ? '✓ Answered' : 'Open'}</span>
             </div>
             <div class="qa-q-text">${q.question_text}</div>
             ${
