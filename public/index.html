@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Artisan Hub — Sketch • Crochet • Paint • Learn</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a href="#home" class="brand" id="brandHomeLink">
+        <img src="/image/logo.jpeg" alt="Artisan Hub Logo" class="brand-logo-img" />
+        <span class="brand-text">Artisan Hub</span>
+      </a>
+
+      <nav class="nav-links">
+        <a href="#home" class="nav-link">Home</a>
+        <a href="#tour" class="nav-link">Take a Tour</a>
+        <a href="#categories" class="nav-link">Categories</a>
+        <a href="#learn" class="nav-link">Learn &amp; Create</a>
+      </nav>
+
+      <div class="nav-actions">
+        <div id="userBadge" class="user-badge hidden"></div>
+        <button id="openLoginHeaderBtn" class="btn btn-outline btn-sm">Sign In / Register</button>
+        <button id="openSellerDashBtn" class="btn btn-outline btn-sm hidden">Seller Dashboard</button>
+        <button id="logoutBtn" class="btn btn-ghost btn-sm hidden">Logout</button>
+        <button id="openCartBtn" class="btn btn-primary btn-sm">
+          Cart (<span id="cartCountBadge">0</span>)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== VIEW 1: HOME LANDING VIEW ==================== -->
+  <main id="homeView" class="view-section active">
+    <section id="home" class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <span class="eyebrow">Sketch • Crochet • Paint • Learn</span>
+          <h1>Where Every Brushstroke, Sketch &amp; Stitch Tells a Human Story.</h1>
+          <p>
+            Discover original acrylic paintings, detailed graphite portraits, handmade crochet accessories, and custom commissions—or learn directly from our studio.
+          </p>
+          <div class="hero-cta-row">
+            <button id="browseArtworkHeroBtn" class="btn btn-primary btn-lg">Browse Artwork</button>
+            <a href="#tour" class="btn btn-outline btn-lg">Take a Tour</a>
+          </div>
+          <div class="hero-trust-strip">
+            <span>✓ 100% Original Works</span>
+            <span>✓ Live Studio Stock</span>
+            <span>✓ Free Gift Wrap Option</span>
+          </div>
+        </div>
+
+        <div class="hero-visual">
+          <div class="hero-frame">
+            <img src="/image/cover_paintings.jpeg" alt="Artisan Hub Shiva Parvati Acrylic Painting" />
+            <div class="hero-floating-card">
+              <strong>Curated Studio Collection</strong>
+              <span>Signed &amp; shipped with Certificate of Authenticity</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tour" class="tour-section">
+      <div class="container">
+        <div class="section-heading text-center">
+          <span class="eyebrow">Interactive Studio Lookbook</span>
+          <h2>Take a Tour of Our Website</h2>
+          <p>Flip through the chapters of Artisan Hub to see how collectors, gifters, and art learners explore our studio.</p>
+        </div>
+
+        <div class="book-chapters" id="bookChapterTabs">
+          <button class="chapter-tab active" data-page="0">I. Storefront</button>
+          <button class="chapter-tab" data-page="1">II. Bespoke Commissions</button>
+          <button class="chapter-tab" data-page="2">III. Video Masterclasses</button>
+          <button class="chapter-tab" data-page="3">IV. Live Workshops</button>
+        </div>
+
+        <div class="storybook-wrapper">
+          <div class="storybook" id="storybookFrame">
+            <div class="book-spine"></div>
+
+            <div class="book-page book-page-left">
+              <div class="book-page-number" id="tourLeftPageNum">Page 01</div>
+              <div class="book-illustration">
+                <img id="tourPageImage" src="/image/painting1.jpeg" alt="Artisan Hub Tour Chapter" />
+              </div>
+              <p class="book-caption" id="tourPageCaption"></p>
+            </div>
+
+            <div class="book-page book-page-right">
+              <div class="book-chapter-kicker" id="tourChapterKicker">CHAPTER I OF IV</div>
+              <h3 class="book-title" id="tourPageTitle"></h3>
+              <p class="book-story" id="tourPageStory"></p>
+              <ul class="book-highlights" id="tourPageHighlights"></ul>
+              <div class="book-cta-area">
+                <button id="tourPageActionBtn" class="btn btn-primary">Explore Chapter</button>
+              </div>
+              <div class="book-page-number right" id="tourRightPageNum">Page 02</div>
+            </div>
+          </div>
+
+          <div class="book-controls">
+            <button id="prevBookPageBtn" class="btn btn-outline">← Previous Page</button>
+            <span id="bookSpreadIndicator" class="book-indicator">Spread 1 of 4</span>
+            <button id="nextBookPageBtn" class="btn btn-outline">Next Page →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="categories" class="categories-section">
+      <div class="container">
+        <div class="section-heading text-center">
+          <span class="eyebrow">Explore By Medium</span>
+          <h2>Studio Categories</h2>
+          <p>Sign in or register to explore live studio stock, pricing, and complimentary gift wrapping.</p>
+        </div>
+
+        <div class="category-grid">
+          <article class="category-card" data-category="Paintings">
+            <div class="category-img-wrap">
+              <img src="/image/cover_paintings.jpeg" alt="Original Paintings" />
+            </div>
+            <div class="category-body">
+              <h3>Paintings</h3>
+              <p>Expressive hand-painted acrylic canvases featuring traditional and devotional motifs.</p>
+              <button class="btn btn-outline btn-sm category-browse-btn" data-category="Paintings">
+                Explore Paintings →
+              </button>
+            </div>
+          </article>
+
+          <article class="category-card" data-category="Sketches">
+            <div class="category-img-wrap">
+              <img src="/image/cover_sketches.jpeg" alt="Fine Sketches" />
+            </div>
+            <div class="category-body">
+              <h3>Sketches</h3>
+              <p>Intricate graphite and charcoal portraits rendered with fine tonal shading.</p>
+              <button class="btn btn-outline btn-sm category-browse-btn" data-category="Sketches">
+                Explore Sketches →
+              </button>
+            </div>
+          </article>
+
+          <article class="category-card" data-category="Crochets">
+            <div class="category-img-wrap">
+              <img src="/image/cover_chrochets.jpeg" alt="Artisan Crochets" />
+            </div>
+            <div class="category-body">
+              <h3>Crochets</h3>
+              <p>Slow-stitched cotton daisy hair clips and burgundy bow keychains crafted by hand.</p>
+              <button class="btn btn-outline btn-sm category-browse-btn" data-category="Crochets">
+                Explore Crochets →
+              </button>
+            </div>
+          </article>
+
+          <article class="category-card" data-category="Custom">
+            <div class="category-img-wrap">
+              <img src="/image/sketch1.jpeg" alt="Custom Artwork Commissions" />
+            </div>
+            <div class="category-body">
+              <h3>Custom Artwork</h3>
+              <p>Commission a personalized portrait sketch, canvas painting, or custom crochet keepsake.</p>
+              <button id="openCustomCommissionBtn" class="btn btn-outline btn-sm">
+                Request Commission →
+              </button>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="learn" class="learn-section">
+      <div class="container">
+        <div class="section-heading text-center">
+          <span class="eyebrow">Artisan Hub Academy</span>
+          <h2>Learn &amp; Create With Us</h2>
+          <p>Sign in or register to watch studio video masterclasses with Q&amp;A or reserve a seat in live workshops.</p>
+        </div>
+
+        <div class="learn-grid">
+          <div class="learn-card">
+            <div class="learn-card-badge">Login Required • Video Lessons + Q&amp;A</div>
+            <h3>Learn Through Video</h3>
+            <p>
+              Watch guided studio demonstrations published by our seller—and ask questions directly in our Studio Q&amp;A Chatbox.
+            </p>
+            <button id="openVideoAcademyBtn" class="btn btn-primary">Open Video Studio →</button>
+          </div>
+
+          <div class="learn-card">
+            <div class="learn-card-badge">Seller-Hosted Live Sessions</div>
+            <h3>Learn Through Live Workshops</h3>
+            <p>
+              Join live sessions scheduled directly by our studio seller. Check live seat availability and reserve your spot.
+            </p>
+            <button id="openWorkshopAcademyBtn" class="btn btn-primary">View Live Workshops →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== VIEW 2: CUSTOMER GALLERY (LOCKED BEHIND LOGIN) ==================== -->
+  <section id="galleryView" class="view-section">
+    <div class="container">
+      <div class="subview-header">
+        <div>
+          <button class="btn btn-ghost btn-sm back-home-btn">← Back to Home</button>
+          <h2>Original Studio Gallery</h2>
+          <p>All pieces update in real time with studio stock. Free Gift Wrap available in cart &amp; payment window.</p>
+        </div>
+        <div class="filter-pills" id="galleryFilterPills">
+          <button class="pill active" data-filter="All">All Works</button>
+          <button class="pill" data-filter="Paintings">Paintings</button>
+          <button class="pill" data-filter="Sketches">Sketches</button>
+          <button class="pill" data-filter="Crochets">Crochets</button>
+        </div>
+      </div>
+
+      <div id="galleryGrid" class="artwork-grid"></div>
+    </div>
+  </section>
+
+  <!-- ==================== VIEW 3: LEARN THROUGH VIDEO + Q&A (LOCKED BEHIND LOGIN) ==================== -->
+  <section id="videoAcademyView" class="view-section">
+    <div class="container">
+      <div class="subview-header">
+        <div>
+          <button class="btn btn-ghost btn-sm back-home-btn">← Back to Home</button>
+          <h2>Learn Through Video — Studio Masterclasses</h2>
+          <p>Select a lesson uploaded by our studio seller and ask questions in the Studio Q&amp;A Chatbox.</p>
+        </div>
+        <button id="sellerGoUploadVideoBtn" class="btn btn-primary btn-sm hidden">+ Upload / Delete Videos</button>
+      </div>
+
+      <div id="videoEmptyState" class="panel-card text-center hidden" style="padding: 40px;">
+        <h3>No Studio Videos Uploaded Yet</h3>
+        <p style="color:var(--text-muted);margin-top:8px;">
+          Video masterclasses are uploaded directly by the studio seller. Check back soon!
+        </p>
+      </div>
+
+      <div id="videoStudioLayout" class="video-studio-layout">
+        <div class="video-player-column">
+          <div class="video-stage-card">
+            <div class="video-frame-wrapper">
+              <iframe
+                id="activeVideoIframe"
+                src=""
+                title="Artisan Hub Studio Lesson"
+                frameborder="0"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowfullscreen
+              ></iframe>
+              <video
+                id="activeLocalVideoPlayer"
+                controls
+                class="hidden"
+                style="position:absolute;inset:0;width:100%;height:100%;background:#000;"
+              ></video>
+            </div>
+            <div class="video-meta">
+              <span class="eyebrow" id="activeVideoTag">STUDIO LESSON</span>
+              <h3 id="activeVideoTitle"></h3>
+              <p id="activeVideoDesc"></p>
+            </div>
+          </div>
+
+          <div class="lesson-playlist" id="videoLessonList"></div>
+        </div>
+
+        <aside class="video-qa-column">
+          <div class="qa-chatbox-card">
+            <div class="qa-header">
+              <div>
+                <span class="qa-live-dot"></span>
+                <strong>Studio Q&amp;A Chatbox</strong>
+              </div>
+              <small id="qaCurrentLessonLabel"></small>
+            </div>
+
+            <div class="qa-messages-feed" id="qaMessagesFeed"></div>
+
+            <form id="askVideoQuestionForm" class="qa-ask-form">
+              <div class="qa-input-group">
+                <input
+                  type="text"
+                  id="qaQuestionInput"
+                  placeholder="Ask a question about materials, pencils, or steps..."
+                  required
+                />
+                <button type="submit" class="btn btn-primary btn-sm">Send</button>
+              </div>
+            </form>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== VIEW 4: LEARN THROUGH LIVE WORKSHOPS ==================== -->
+  <section id="workshopAcademyView" class="view-section">
+    <div class="container">
+      <div class="subview-header">
+        <div>
+          <button class="btn btn-ghost btn-sm back-home-btn">← Back to Home</button>
+          <h2>Learn Through Live Workshops</h2>
+          <p>Workshops scheduled and hosted directly by our studio seller.</p>
+        </div>
+      </div>
+
+      <div id="workshopListGrid" class="workshop-grid"></div>
+    </div>
+  </section>
+
+  <!-- ==================== VIEW 5: SELLER STUDIO DASHBOARD ==================== -->
+  <section id="sellerDashboardView" class="view-section">
+    <div class="container">
+      <div class="subview-header">
+        <div>
+          <button class="btn btn-ghost btn-sm back-home-btn">← Back to Storefront</button>
+          <h2>Seller Studio Dashboard</h2>
+          <p>Manage artwork stock, upload/delete studio videos, schedule workshops, and view orders.</p>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button id="toggleAddArtworkBtn" class="btn btn-primary">+ Add New Artwork</button>
+          <button id="toggleAddVideoBtn" class="btn btn-outline">+ Upload Studio Video</button>
+          <button id="toggleAddWorkshopBtn" class="btn btn-outline">+ Schedule Live Workshop</button>
+        </div>
+      </div>
+
+      <!-- SELLER: ADD NEW ARTWORK -->
+      <div id="addArtworkPanel" class="panel-card hidden">
+        <h3>List New Original Artwork</h3>
+        <form id="addArtworkForm" class="form-grid-3">
+          <div class="form-group">
+            <label>Artwork Title *</label>
+            <input type="text" id="newArtTitle" required placeholder="e.g., Peacock Acrylic Canvas" />
+          </div>
+          <div class="form-group">
+            <label>Category *</label>
+            <select id="newArtCategory">
+              <option value="Paintings">Paintings</option>
+              <option value="Sketches">Sketches</option>
+              <option value="Crochets">Crochets</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Price (₹) *</label>
+            <input type="number" id="newArtPrice" min="1" required placeholder="1850" />
+          </div>
+          <div class="form-group">
+            <label>Initial Stock *</label>
+            <input type="number" id="newArtStock" min="0" value="3" required />
+          </div>
+          <div class="form-group">
+            <label>Medium</label>
+            <input type="text" id="newArtMedium" placeholder="Acrylic on Canvas" />
+          </div>
+          <div class="form-group">
+            <label>Dimensions</label>
+            <input type="text" id="newArtDimensions" placeholder='12" x 16"' />
+          </div>
+          <div class="form-group span-2">
+            <label>Local Image Path (e.g., /image/painting1.jpeg)</label>
+            <input type="text" id="newArtImage" placeholder="/image/painting1.jpeg" />
+          </div>
+          <div class="form-group">
+            <label>&nbsp;</label>
+            <button type="submit" class="btn btn-primary full-width">Save Artwork</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- SELLER: UPLOAD VIDEO LESSON (FILE OR YOUTUBE URL) -->
+      <div id="addVideoPanel" class="panel-card hidden">
+        <h3>Upload New Studio Video Lesson</h3>
+        <form id="addVideoForm" class="form-grid-3">
+          <div class="form-group">
+            <label>Video Title *</label>
+            <input type="text" id="newVidTitle" required placeholder="e.g., Acrylic Blending Tutorial" />
+          </div>
+          <div class="form-group">
+            <label>Category Tag</label>
+            <input type="text" id="newVidTag" placeholder="PAINTING / SKETCH / CROCHET" />
+          </div>
+          <div class="form-group">
+            <label>Duration</label>
+            <input type="text" id="newVidDuration" placeholder="e.g., 15 mins • Beginner" />
+          </div>
+          <div class="form-group">
+            <label>Upload Video File (.mp4, .webm, .mov)</label>
+            <input type="file" id="newVidFileInput" accept="video/*" />
+          </div>
+          <div class="form-group span-2">
+            <label>OR Paste YouTube / Direct Video URL</label>
+            <input type="text" id="newVidUrlInput" placeholder="https://www.youtube.com/watch?v=..." />
+          </div>
+          <div class="form-group span-2">
+            <label>Lesson Description</label>
+            <input type="text" id="newVidDesc" placeholder="What students will learn in this video..." />
+          </div>
+          <div class="form-group">
+            <label>&nbsp;</label>
+            <button type="submit" id="publishVideoSubmitBtn" class="btn btn-primary full-width">Publish Video</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- SELLER: SCHEDULE LIVE WORKSHOP -->
+      <div id="addWorkshopPanel" class="panel-card hidden">
+        <h3>Publish New Live Workshop</h3>
+        <form id="addWorkshopForm" class="form-grid-3">
+          <div class="form-group">
+            <label>Workshop Title *</label>
+            <input type="text" id="newWsTitle" required placeholder="e.g., Beginner Acrylic Canvas Workshop" />
+          </div>
+          <div class="form-group">
+            <label>Instructor Name *</label>
+            <input type="text" id="newWsInstructor" required placeholder="Your Name / Studio" />
+          </div>
+          <div class="form-group">
+            <label>Date *</label>
+            <input type="text" id="newWsDate" required placeholder="e.g., Saturday, Dec 19, 2026" />
+          </div>
+          <div class="form-group">
+            <label>Time *</label>
+            <input type="text" id="newWsTime" required placeholder="e.g., 11:00 AM – 1:30 PM IST" />
+          </div>
+          <div class="form-group">
+            <label>Location / Format</label>
+            <input type="text" id="newWsLocation" value="Artisan Hub Studio & Live Zoom" />
+          </div>
+          <div class="form-group">
+            <label>Fee (₹) *</label>
+            <input type="number" id="newWsFee" min="0" required placeholder="850" />
+          </div>
+          <div class="form-group">
+            <label>Available Seats *</label>
+            <input type="number" id="newWsSeats" min="1" value="10" required />
+          </div>
+          <div class="form-group span-2">
+            <label>&nbsp;</label>
+            <button type="submit" class="btn btn-primary full-width">Publish Live Workshop</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- SELLER: STUDIO VIDEOS MANAGER (UPLOAD & DELETE) -->
+      <div class="panel-card">
+        <h3>Studio Video Lessons (Upload &amp; Delete)</h3>
+        <div class="table-responsive">
+          <table class="studio-table">
+            <thead>
+              <tr>
+                <th>Title</th>
+                <th>Tag</th>
+                <th>Type</th>
+                <th>Duration</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="sellerVideosTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- SELLER: LIVE STOCK TABLE -->
+      <div class="panel-card">
+        <h3>Live Inventory &amp; Stock Control</h3>
+        <div class="table-responsive">
+          <table class="studio-table">
+            <thead>
+              <tr>
+                <th>Artwork</th>
+                <th>Category</th>
+                <th>Price</th>
+                <th>Current Stock</th>
+                <th>Update Stock</th>
+              </tr>
+            </thead>
+            <tbody id="sellerStockTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- SELLER: PUBLISHED WORKSHOPS -->
+      <div class="panel-card">
+        <h3>Published Live Workshops</h3>
+        <div class="table-responsive">
+          <table class="studio-table">
+            <thead>
+              <tr>
+                <th>Workshop Title</th>
+                <th>Instructor</th>
+                <th>Date &amp; Time</th>
+                <th>Fee</th>
+                <th>Seats Left</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="sellerWorkshopsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- SELLER: CUSTOM COMMISSION INQUIRIES -->
+      <div class="panel-card">
+        <h3>Custom Artwork Commissions &amp; Customer Reference Images</h3>
+        <div class="table-responsive">
+          <table class="studio-table">
+            <thead>
+              <tr>
+                <th>Customer</th>
+                <th>Medium &amp; Size</th>
+                <th>Reference Image</th>
+                <th>Vision / Notes</th>
+              </tr>
+            </thead>
+            <tbody id="sellerCustomTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- SELLER: VERIFIED ORDERS -->
+      <div class="panel-card">
+        <h3>Recent Verified UPI Orders</h3>
+        <div class="table-responsive">
+          <table class="studio-table">
+            <thead>
+              <tr>
+                <th>Order ID</th>
+                <th>Customer</th>
+                <th>Gift Wrap</th>
+                <th>Exact Paid</th>
+                <th>UTR / Transaction ID</th>
+                <th>Date</th>
+              </tr>
+            </thead>
+            <tbody id="sellerOrdersTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== CART DRAWER ==================== -->
+  <div id="cartDrawerBackdrop" class="drawer-backdrop hidden"></div>
+  <aside id="cartDrawer" class="cart-drawer">
+    <div class="cart-drawer-header">
+      <h3>Your Collector Cart</h3>
+      <button id="closeCartBtn" class="icon-close-btn">✕</button>
+    </div>
+
+    <div id="cartItemsContainer" class="cart-items-body"></div>
+
+    <div class="cart-drawer-footer">
+      <div class="gift-wrap-box">
+        <label class="gift-wrap-toggle">
+          <input type="checkbox" id="giftWrapCheckbox" />
+          <span>
+            <strong>Add Gift Wrap</strong>
+            <small class="free-badge">FREE (₹0)</small>
+          </span>
+        </label>
+        <div id="giftNoteWrapper" class="gift-note-wrapper hidden">
+          <input
+            type="text"
+            id="giftNoteInput"
+            maxlength="220"
+            placeholder="Optional gift note..."
+          />
+        </div>
+      </div>
+
+      <div class="cart-summary-rows">
+        <div class="summary-line">
+          <span>Gift Wrap</span>
+          <span>FREE (₹0)</span>
+        </div>
+        <div class="summary-line total">
+          <span>Exact Order Total</span>
+          <span id="cartTotalAmount">₹0</span>
+        </div>
+      </div>
+
+      <button id="proceedToUpiBtn" class="btn btn-primary full-width">
+        Proceed to Exact-Amount UPI Payment
+      </button>
+    </div>
+  </aside>
+
+  <!-- ==================== MODAL 1: BUYER LOGIN & REGISTER ==================== -->
+  <div id="customerAuthModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <button class="modal-close-btn" data-close-modal="customerAuthModal">✕</button>
+      <span class="eyebrow">Member Access</span>
+      <h3 id="customerAuthHeading">Sign In or Create Account</h3>
+      <p class="modal-subtitle">Please sign in or register to browse artworks and watch video masterclasses.</p>
+
+      <div class="auth-switch-tabs">
+        <button type="button" class="auth-tab active" id="custLoginTabBtn">Sign In</button>
+        <button type="button" class="auth-tab" id="custRegisterTabBtn">Create Account</button>
+      </div>
+
+      <form id="customerAuthForm" class="stacked-form">
+        <div class="form-group hidden" id="custNameFieldGroup">
+          <label>Full Name *</label>
+          <input type="text" id="custAuthName" placeholder="e.g., Priya Nair" />
+        </div>
+        <div class="form-group">
+          <label>Email Address *</label>
+          <input type="email" id="custAuthEmail" required placeholder="name@domain.com" />
+        </div>
+        <div class="form-group">
+          <label>Password *</label>
+          <input type="password" id="custAuthPassword" required minlength="6" placeholder="Minimum 6 characters" />
+        </div>
+        <div id="custAuthError" class="form-error hidden"></div>
+        <button type="submit" class="btn btn-primary full-width" id="custAuthSubmitBtn">
+          Sign In
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: SELLER LOGIN & REGISTER ==================== -->
+  <div id="sellerAuthModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <button class="modal-close-btn" data-close-modal="sellerAuthModal">✕</button>
+      <span class="eyebrow">Studio Administration</span>
+      <h3 id="sellerAuthHeading">Seller Studio Portal</h3>
+      <p class="modal-subtitle">Sign in to manage live artwork inventory, videos, workshops, and custom commissions.</p>
+
+      <div class="auth-switch-tabs">
+        <button type="button" class="auth-tab active" id="sellerLoginTabBtn">Seller Sign In</button>
+        <button type="button" class="auth-tab" id="sellerRegisterTabBtn">Create Seller Account</button>
+      </div>
+
+      <form id="sellerAuthForm" class="stacked-form">
+        <div class="form-group hidden" id="sellerNameFieldGroup">
+          <label>Artist / Studio Name *</label>
+          <input type="text" id="sellerAuthName" placeholder="e.g., Vasundhara Studio" />
+        </div>
+        <div class="form-group">
+          <label>Studio Email Address *</label>
+          <input type="email" id="sellerAuthEmail" required placeholder="artist@domain.com" />
+        </div>
+        <div class="form-group">
+          <label>Password *</label>
+          <input type="password" id="sellerAuthPassword" required minlength="6" placeholder="Minimum 6 characters" />
+        </div>
+        <div id="sellerAuthError" class="form-error hidden"></div>
+        <button type="submit" class="btn btn-primary full-width" id="sellerAuthSubmitBtn">
+          Sign In as Seller
+        </button>
+      </form>
+
+      <p style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border);font-size:0.86rem;color:var(--text-muted);text-align:center;">
+        For any queries contact - <a href="mailto:artisanhubcrew@gmail.com" style="color:var(--accent);font-weight:600;text-decoration:underline;">artisanhubcrew@gmail.com</a>
+      </p>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: DYNAMIC EXACT-AMOUNT UPI PAYMENT GATEWAY ==================== -->
+  <div id="upiPaymentModal" class="modal-overlay hidden">
+    <div class="modal-card modal-md">
+      <button class="modal-close-btn" data-close-modal="upiPaymentModal">✕</button>
+      <span class="eyebrow">Dynamic Exact-Amount UPI Checkout</span>
+      <h3>Scan &amp; Pay Exact Total</h3>
+
+      <div class="upi-qr-panel">
+        <div id="dynamicQrContainer" class="upi-qr-box"></div>
+        <div class="upi-payment-meta">
+          <div class="upi-amount-pill">
+            Exact Amount Locked: <strong id="upiExactAmountDisplay">₹0</strong>
+          </div>
+          <p class="upi-id-line">UPI ID: <strong>artisanhub.studio@upi</strong></p>
+          <p class="upi-amount-lock-note">QR generated strictly for <strong id="upiQrLockNoteAmount">₹0</strong> (neither less nor more).</p>
+        </div>
+      </div>
+
+      <div class="gift-wrap-box" style="margin-bottom: 14px;">
+        <label class="gift-wrap-toggle">
+          <input type="checkbox" id="modalGiftWrapCheckbox" />
+          <span>
+            <strong>Add Gift Wrap</strong>
+            <small class="free-badge">FREE (₹0)</small>
+          </span>
+        </label>
+        <div id="modalGiftNoteWrapper" class="gift-note-wrapper hidden">
+          <input
+            type="text"
+            id="modalGiftNoteInput"
+            maxlength="220"
+            placeholder="Optional gift note..."
+          />
+        </div>
+      </div>
+
+      <div class="policy-callout">
+        <strong>Cancellation Policy:</strong> Cancellation is possible within <strong>24 hours of order confirmation</strong>.
+      </div>
+
+      <form id="confirmUpiOrderForm" class="stacked-form">
+        <div class="form-group">
+          <label>Enter 12-Digit UPI Transaction ID / UTR *</label>
+          <input type="text" id="upiTransactionIdInput" required placeholder="e.g., 434819283746" />
+          <small class="field-hint">Required to verify payment, generate your downloadable bill, and send your confirmation email.</small>
+        </div>
+        <div id="upiPaymentError" class="form-error hidden"></div>
+        <button type="submit" class="btn btn-primary full-width" id="verifyUpiSubmitBtn">
+          Verify Payment &amp; Generate Receipt
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 4: ORDER RECEIPT & DOWNLOADABLE BILL ==================== -->
+  <div id="orderReceiptModal" class="modal-overlay hidden">
+    <div class="modal-card modal-lg">
+      <button class="modal-close-btn" data-close-modal="orderReceiptModal">✕</button>
+      <div class="receipt-banner">
+        <span class="receipt-check">✓</span>
+        <div>
+          <h3>Order Confirmed &amp; Official Bill Ready</h3>
+          <p id="receiptEmailStatusText">Confirmation email with invoice &amp; 24-hour cancellation policy sent.</p>
+        </div>
+      </div>
+
+      <div id="officialReceiptSlip" class="receipt-slip">
+        <div class="slip-header">
+          <div>
+            <h4>ARTISAN HUB STUDIO</h4>
+            <span>Sketch • Crochet • Paint • Learn</span>
+          </div>
+          <div class="slip-order-badge">
+            <strong id="slipOrderCode">#AH-000000</strong>
+            <span id="slipOrderDate"></span>
+          </div>
+        </div>
+
+        <div class="slip-details-grid">
+          <div>
+            <small>BILLED TO</small>
+            <strong id="slipCustomerName"></strong>
+            <span id="slipCustomerEmail"></span>
+          </div>
+          <div>
+            <small>PAYMENT VERIFICATION</small>
+            <strong>UPI Transaction ID (UTR): <span id="slipUtrValue"></span></strong>
+            <span>Status: Paid in Full</span>
+          </div>
+        </div>
+
+        <table class="slip-items-table">
+          <thead>
+            <tr>
+              <th>Artwork</th>
+              <th>Qty</th>
+              <th>Price</th>
+              <th>Subtotal</th>
+            </tr>
+          </thead>
+          <tbody id="slipItemsBody"></tbody>
+        </table>
+
+        <div class="slip-extras">
+          <div><strong>Gift Wrap:</strong> <span id="slipGiftWrapStatus">No</span></div>
+          <div id="slipGiftNoteRow" class="hidden"><strong>Gift Message:</strong> <span id="slipGiftNoteText"></span></div>
+          <div class="slip-grand-total">Exact Amount Paid: <strong id="slipTotalPaid">₹0</strong></div>
+        </div>
+
+        <div class="slip-policy-footer">
+          <strong>Cancellation Policy:</strong> Cancellation is possible within <strong>24 hours of order confirmation</strong>.
+        </div>
+      </div>
+
+      <div class="receipt-actions">
+        <button id="downloadBillBtn" class="btn btn-primary">⬇ Download / Print Official Bill</button>
+        <button class="btn btn-outline" data-close-modal="orderReceiptModal">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 5: CUSTOM COMMISSION WITH REFERENCE IMAGE ==================== -->
+  <div id="customCommissionModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <button class="modal-close-btn" data-close-modal="customCommissionModal">✕</button>
+      <span class="eyebrow">Bespoke Studio Work</span>
+      <h3>Commission Custom Artwork</h3>
+      <form id="customCommissionForm" class="stacked-form">
+        <div class="form-group">
+          <label>Your Name *</label>
+          <input type="text" id="commName" required placeholder="Your full name" />
+        </div>
+        <div class="form-group">
+          <label>Email Address *</label>
+          <input type="email" id="commEmail" required placeholder="name@domain.com" />
+        </div>
+        <div class="form-group">
+          <label>Preferred Medium</label>
+          <select id="commMedium">
+            <option value="Acrylic / Gouache Painting">Acrylic / Gouache Painting</option>
+            <option value="Graphite / Charcoal Portrait Sketch">Graphite / Charcoal Portrait Sketch</option>
+            <option value="Custom Handcrafted Crochet">Custom Handcrafted Crochet</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Approximate Size / Dimensions</label>
+          <input type="text" id="commDimensions" placeholder='e.g., 12" x 16"' />
+        </div>
+        <div class="form-group">
+          <label>Upload Reference Image (Optional)</label>
+          <input type="file" id="commRefImageInput" accept="image/*" />
+          <div id="commRefPreviewWrap" class="hidden" style="margin-top:8px;">
+            <img id="commRefPreviewImg" src="" alt="Reference Preview" style="max-height:130px;border-radius:10px;border:1px solid var(--border);" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Describe Your Vision *</label>
+          <textarea id="commNotes" rows="3" required placeholder="Tell us about colors, subject, or gifting occasion..."></textarea>
+        </div>
+        <div id="commFeedback" class="form-success hidden"></div>
+        <button type="submit" class="btn btn-primary full-width">Submit Commission Inquiry</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="workshopBookingModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <button class="modal-close-btn" data-close-modal="workshopBookingModal">✕</button>
+      <span class="eyebrow">Workshop Registration</span>
+      <h3 id="wsModalTitle">Reserve Workshop Seat</h3>
+      <p id="wsModalMeta" class="modal-subtitle"></p>
+      <form id="workshopBookingForm" class="stacked-form">
+        <input type="hidden" id="wsBookingId" />
+        <div class="form-group">
+          <label>Participant Name *</label>
+          <input type="text" id="wsAttendeeName" required placeholder="Your full name" />
+        </div>
+        <div class="form-group">
+          <label>Email Address *</label>
+          <input type="email" id="wsAttendeeEmail" required placeholder="name@domain.com" />
+        </div>
+        <div id="wsBookingFeedback" class="form-success hidden"></div>
+        <button type="submit" class="btn btn-primary full-width">Confirm Seat Reservation</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="cancellationPolicyModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <button class="modal-close-btn" data-close-modal="cancellationPolicyModal">✕</button>
+      <span class="eyebrow">Buyer Protection</span>
+      <h3>Order Cancellation Policy</h3>
+      <p style="line-height:1.7;margin:14px 0;">
+        At <strong>Artisan Hub</strong>, cancellation is possible within <strong>24 hours of order confirmation</strong>.
+      </p>
+    </div>
+  </div>
+
+  <div id="toastNotification" class="toast hidden"></div>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>Artisan Hub</strong>
+        <span>Sketch • Crochet • Paint • Learn</span>
+      </div>
+      <div class="footer-links">
+        <span style="font-size:0.88rem;color:var(--text-muted);">
+          For any queries contact - <a href="mailto:artisanhubcrew@gmail.com" style="color:var(--accent);font-weight:600;text-decoration:underline;">artisanhubcrew@gmail.com</a>
+        </span>
+        <span class="footer-sep">•</span>
+        <button id="openPolicyFooterBtn" class="footer-link-btn">Cancellation Policy (24h)</button>
+        <span class="footer-sep">•</span>
+        <button id="openSellerLoginFooterBtn" class="footer-link-btn">Seller Login</button>
+      </div>
+    </div>
+  </footer>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
