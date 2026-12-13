@@ -23,15 +23,48 @@
     return h;
   }
 
+  // Capture exact Name & Email typed into any visible Workshop Registration modal/form
+  let lastTypedRegistration = { name: "", email: "", workshopId: null };
+
+  function scrapeVisibleRegistrationForm() {
+    const inputs = Array.from(document.querySelectorAll("input"));
+    for (const inp of inputs) {
+      if (inp.offsetParent === null) continue;
+      if (inp.closest("#artisan-seller-tracking-panel")) continue;
+      const val = (inp.value || "").trim();
+      if (!val) continue;
+      const hint = `${inp.id || ""} ${inp.name || ""} ${inp.placeholder || ""} ${inp.getAttribute("aria-label") || ""}`.toLowerCase();
+      if (inp.type === "email" || hint.includes("email")) {
+        lastTypedRegistration.email = val;
+      } else if ((inp.type === "text" || !inp.type) && (hint.includes("name") || hint.includes("participant") || hint.includes("attendee"))) {
+        lastTypedRegistration.name = val;
+      }
+    }
+  }
+
+  document.addEventListener("input", scrapeVisibleRegistrationForm, true);
+  document.addEventListener("submit", scrapeVisibleRegistrationForm, true);
+  document.addEventListener("click", (e) => {
+    const btn = e.target && e.target.closest("button");
+    if (btn && /reserve|register|book|confirm/i.test(btn.textContent || "")) {
+      scrapeVisibleRegistrationForm();
+    }
+  }, true);
+
   const origFetch = window.fetch;
   window.fetch = async function (...args) {
-    const response = await origFetch.apply(this, args);
-    try {
-      const url = typeof args[0] === "string" ? args[0] : (args[0] && args[0].url) || "";
-      const opts = args[1] || {};
-      const method = (opts.method || "GET").toUpperCase();
+    const url = typeof args[0] === "string" ? args[0] : (args[0] && args[0].url) || "";
+    const opts = args[1] || {};
+    const method = (opts.method || "GET").toUpperCase();
 
-      if (method === "POST" && response.ok && !url.includes("/api/notify/")) {
+    if (method === "POST" && /workshop/i.test(url) && !url.includes("/record-registration")) {
+      scrapeVisibleRegistrationForm();
+    }
+
+    const response = await origFetch.apply(this, args);
+
+    try {
+      if (method === "POST" && response.ok && !url.includes("/api/notify/") && !url.includes("/record-registration")) {
         const clone = response.clone();
         const data = await clone.json().catch(() => ({}));
         const body = opts.body && typeof opts.body === "string" ? JSON.parse(opts.body) : {};
@@ -50,6 +83,24 @@
               total: body.total || body.amount || 0
             })
           }).catch(() => {});
+        } else if (/workshop/i.test(url) && data && typeof data.message === "string" && /seat\s*reserved/i.test(data.message)) {
+          const pathId = (url.match(/workshops?\/(\d+)/i) || [])[1];
+          const workshopId = (data.workshop && data.workshop.id) || body.workshopId || body.workshop_id || pathId || null;
+          const capturedName = (body.name || body.fullName || body.learnerName || body.studentName || lastTypedRegistration.name || "").trim();
+          const capturedEmail = (body.email || body.learnerEmail || body.studentEmail || lastTypedRegistration.email || "").trim();
+
+          if (capturedName || capturedEmail) {
+            origFetch("/api/workshops/record-registration", {
+              method: "POST",
+              credentials: "include",
+              headers: sellerHeaders({ "Content-Type": "application/json" }),
+              body: JSON.stringify({
+                workshopId,
+                name: capturedName,
+                email: capturedEmail
+              })
+            }).catch(() => {});
+          }
         }
       }
     } catch (_) {}
@@ -57,7 +108,6 @@
   };
 
   function findVisibleSellerDashboard() {
-    // Only match when the Seller Dashboard itself is visible (e.g., "Recent Verified UPI Orders" / "Custom Artwork Commissions")
     const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4"));
     const sellerAnchor = headings.find(h =>
       /recent\s*verified\s*upi\s*orders|custom\s*artwork\s*commissions|seller\s*dashboard/i.test(h.textContent || "") &&
@@ -139,26 +189,25 @@
         </table>
       </div>
 
-      <h3 style="margin:0 0 8px;">Workshop Registrations Sheet (${registrations.length})</h3>
+      <h3 style="margin:0 0 8px;">Workshop Registrations (${registrations.length})</h3>
       <div style="overflow-x:auto;margin-bottom:24px;">
         <table style="width:100%;border-collapse:collapse;font-size:14px;background:#fff;">
           <thead><tr style="background:#f5f5f4;text-align:left;">
-            <th style="padding:8px;">Learner</th><th style="padding:8px;">Email</th><th style="padding:8px;">Phone</th><th style="padding:8px;">Workshop</th><th style="padding:8px;">Registered At</th>
+            <th style="padding:8px;">Name</th><th style="padding:8px;">Email</th><th style="padding:8px;">Workshop</th><th style="padding:8px;">Registered At</th>
           </tr></thead>
           <tbody>
             ${registrations.map(r => `
               <tr>
-                <td style="padding:8px;border-bottom:1px solid #eee;">${r.name || ""}</td>
+                <td style="padding:8px;border-bottom:1px solid #eee;"><strong>${r.name || ""}</strong></td>
                 <td style="padding:8px;border-bottom:1px solid #eee;">${r.email || ""}</td>
-                <td style="padding:8px;border-bottom:1px solid #eee;">${r.phone || "-"}</td>
                 <td style="padding:8px;border-bottom:1px solid #eee;">${r.workshop_title || r.workshop_id || ""}</td>
                 <td style="padding:8px;border-bottom:1px solid #eee;">${r.created_at || ""}</td>
-              </tr>`).join("") || `<tr><td colspan="5" style="padding:8px;">No workshop registrations yet.</td></tr>`}
+              </tr>`).join("") || `<tr><td colspan="4" style="padding:8px;">No workshop registrations yet.</td></tr>`}
           </tbody>
         </table>
       </div>
 
-      <h3 style="margin:0 0 8px;">Customer Orders & Payments Sheet (${orders.length})</h3>
+      <h3 style="margin:0 0 8px;">Customer Orders & Payments (${orders.length})</h3>
       <div style="overflow-x:auto;">
         <table style="width:100%;border-collapse:collapse;font-size:14px;background:#fff;">
           <thead><tr style="background:#f5f5f4;text-align:left;">
