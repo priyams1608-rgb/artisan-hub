@@ -23,30 +23,73 @@
     return h;
   }
 
-  // Capture exact Name & Email typed into any visible Workshop Registration modal/form
-  let lastTypedRegistration = { name: "", email: "", workshopId: null };
+  // Remember the logged-in buyer's name & email from storage or navbar badge
+  function getStoredBuyerProfile() {
+    let name = "";
+    let email = "";
+    [localStorage, sessionStorage].forEach(store => {
+      try {
+        for (let i = 0; i < store.length; i++) {
+          const k = store.key(i);
+          const val = store.getItem(k);
+          if (!val) continue;
+          if (val.startsWith("{")) {
+            const obj = JSON.parse(val);
+            const u = obj.user || obj;
+            if (!name && (u.name || u.fullName || u.username)) name = (u.name || u.fullName || u.username).trim();
+            if (!email && u.email) email = u.email.trim();
+          } else if (val.split(".").length === 3) {
+            const payload = JSON.parse(atob(val.split(".")[1]));
+            if (!name && (payload.name || payload.fullName || payload.username)) name = (payload.name || payload.fullName || payload.username).trim();
+            if (!email && payload.email) email = payload.email.trim();
+          }
+        }
+      } catch (_) {}
+    });
+    // Also check navbar badge like "Priyam (Buyer)" or "Welcome, Priyam"
+    if (!name) {
+      const candidates = Array.from(document.querySelectorAll("header span, header button, nav span, nav button, .user-badge, [id*='user' i]"));
+      for (const el of candidates) {
+        const txt = (el.textContent || "").trim();
+        const m = txt.match(/^([A-Za-z][A-Za-z\s.'-]{1,40})\s*\(Buyer\)/i) || txt.match(/^(?:Hi|Hello|Welcome),?\s+([A-Za-z][A-Za-z\s.'-]{1,40})$/i);
+        if (m && m[1]) {
+          name = m[1].trim();
+          break;
+        }
+      }
+    }
+    return { name, email };
+  }
+
+  // Capture exact Name & Email typed into ANY visible input on the page
+  let lastTypedRegistration = { name: "", email: "" };
 
   function scrapeVisibleRegistrationForm() {
     const inputs = Array.from(document.querySelectorAll("input"));
     for (const inp of inputs) {
       if (inp.offsetParent === null) continue;
       if (inp.closest("#artisan-seller-tracking-panel")) continue;
+      if (inp.type === "password" || inp.type === "hidden" || inp.type === "checkbox" || inp.type === "radio") continue;
       const val = (inp.value || "").trim();
       if (!val) continue;
       const hint = `${inp.id || ""} ${inp.name || ""} ${inp.placeholder || ""} ${inp.getAttribute("aria-label") || ""}`.toLowerCase();
-      if (inp.type === "email" || hint.includes("email")) {
+      if (inp.type === "email" || hint.includes("email") || val.includes("@")) {
         lastTypedRegistration.email = val;
-      } else if ((inp.type === "text" || !inp.type) && (hint.includes("name") || hint.includes("participant") || hint.includes("attendee"))) {
-        lastTypedRegistration.name = val;
+      } else if (inp.type === "text" || !inp.type) {
+        // Any visible text field in the registration modal (except search bars)
+        if (!hint.includes("search") && !hint.includes("zoom") && !hint.includes("coupon")) {
+          lastTypedRegistration.name = val;
+        }
       }
     }
   }
 
   document.addEventListener("input", scrapeVisibleRegistrationForm, true);
+  document.addEventListener("change", scrapeVisibleRegistrationForm, true);
   document.addEventListener("submit", scrapeVisibleRegistrationForm, true);
   document.addEventListener("click", (e) => {
     const btn = e.target && e.target.closest("button");
-    if (btn && /reserve|register|book|confirm/i.test(btn.textContent || "")) {
+    if (btn && /reserve|register|book|confirm|submit/i.test(btn.textContent || "")) {
       scrapeVisibleRegistrationForm();
     }
   }, true);
@@ -69,6 +112,14 @@
         const data = await clone.json().catch(() => ({}));
         const body = opts.body && typeof opts.body === "string" ? JSON.parse(opts.body) : {};
 
+        // Capture name/email during login or signup too
+        if (/login|register|signup|auth/i.test(url)) {
+          const authName = (body.name || body.fullName || (data.user && (data.user.name || data.user.fullName)) || "").trim();
+          const authEmail = (body.email || (data.user && data.user.email) || "").trim();
+          if (authName) lastTypedRegistration.name = authName;
+          if (authEmail) lastTypedRegistration.email = authEmail;
+        }
+
         if (url.includes("/api/orders")) {
           origFetch("/api/notify/order-confirmed", {
             method: "POST",
@@ -86,8 +137,15 @@
         } else if (/workshop/i.test(url) && data && typeof data.message === "string" && /seat\s*reserved/i.test(data.message)) {
           const pathId = (url.match(/workshops?\/(\d+)/i) || [])[1];
           const workshopId = (data.workshop && data.workshop.id) || body.workshopId || body.workshop_id || pathId || null;
-          const capturedName = (body.name || body.fullName || body.learnerName || body.studentName || lastTypedRegistration.name || "").trim();
-          const capturedEmail = (body.email || body.learnerEmail || body.studentEmail || lastTypedRegistration.email || "").trim();
+          const profile = getStoredBuyerProfile();
+          const capturedName = (
+            body.name || body.fullName || body.learnerName || body.studentName || body.participantName ||
+            lastTypedRegistration.name || profile.name || ""
+          ).trim();
+          const capturedEmail = (
+            body.email || body.learnerEmail || body.studentEmail ||
+            lastTypedRegistration.email || profile.email || ""
+          ).trim();
 
           if (capturedName || capturedEmail) {
             origFetch("/api/workshops/record-registration", {
