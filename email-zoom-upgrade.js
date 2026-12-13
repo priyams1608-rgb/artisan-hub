@@ -131,8 +131,8 @@ function initArtisanUpgrades(app, db) {
     if (!cleanEmail || !cleanEmail.includes("@")) return { ok: false, reason: "invalid_email" };
 
     const title = (workshopObj && workshopObj.title) || "Artisan Hub Live Workshop";
-    const dateStr = (workshopObj && (workshopObj.date || workshopObj.schedule_date)) || "";
-    const timeStr = (workshopObj && (workshopObj.time || workshopObj.schedule_time)) || "";
+    const dateStr = (workshopObj && (workshopObj.date_label || workshopObj.date || workshopObj.schedule_date)) || "";
+    const timeStr = (workshopObj && (workshopObj.time_label || workshopObj.time || workshopObj.schedule_time)) || "";
     const schedulePart = (dateStr || timeStr) ? ` (${[dateStr, timeStr].filter(Boolean).join(" ")})` : "";
 
     return sendArtisanEmail({
@@ -145,7 +145,7 @@ function initArtisanUpgrades(app, db) {
           <p>Your registration for <strong>${title}</strong>${schedulePart} is successful.</p>
           <p><strong>Important:</strong> The Zoom link will be available on the website in the <strong>Live Workshops</strong> column <strong>2 hours before the workshop begins</strong>.</p>
           <p style="font-size:13px;color:#57534e;">For any queries contact - artisanhubcrew@gmail.com</p>
-        </div>`
+        ${workshopObj && workshopObj.zoom_link ? `<p><strong>Live Workshop Link:</strong> <a href="${workshopObj.zoom_link}" style="color:#9e4f33;font-weight:bold;">${workshopObj.zoom_link}</a></p>` : ""}</div>`
     });
   };
 
@@ -246,7 +246,7 @@ function initArtisanUpgrades(app, db) {
 
   app.get("/api/workshops/zoom-links", (req, res) => {
     db.all(
-      `SELECT w.id, w.title, w.date, w.time, z.zoom_link
+      `SELECT w.id, w.title, w.date_label AS date, w.time_label AS time, z.zoom_link
        FROM workshops w
        INNER JOIN workshop_zoom_links z ON w.id = z.workshop_id
        WHERE z.zoom_link IS NOT NULL AND z.zoom_link != ''`,
@@ -268,7 +268,7 @@ function initArtisanUpgrades(app, db) {
         if (err) return res.status(500).json({ error: err.message });
         db.get("SELECT * FROM workshops WHERE id = ?", [workshopId], (wErr, workshop) => {
           if (wErr || !workshop) return res.json({ ok: true, zoom_link: zoomLink, notified: 0 });
-          db.all("SELECT * FROM workshop_registrations WHERE workshop_id = ? OR workshop_id IS NULL", [workshopId], async (rErr, rows) => {
+          db.all("SELECT id, workshop_id, attendee_name AS name, attendee_email AS email FROM workshop_bookings WHERE workshop_id = ?", [workshopId], async (rErr, rows) => {
             const seenEmails = new Set();
             const learners = [];
             for (const r of (rows || [])) {
@@ -286,8 +286,8 @@ function initArtisanUpgrades(app, db) {
                   <div style="font-family:Arial,sans-serif;line-height:1.6;color:#1c1917;">
                     <h2>Your Live Workshop Starts Soon!</h2>
                     <p>Hi ${learner.name || "there"},</p>
-                    <p>The workshop <strong>${workshop.title}</strong> is scheduled on <strong>${workshop.date || workshop.schedule_date || ""}</strong> at <strong>${workshop.time || workshop.schedule_time || ""}</strong>.</p>
-                    <p>The Zoom link has now been posted and is available on the website in the <strong>Live Workshops</strong> section.</p>
+                    <p>The workshop <strong>${workshop.title}</strong> is scheduled on <strong>${workshop.date_label || workshop.date || workshop.schedule_date || ""}</strong> at <strong>${workshop.time_label || workshop.time || workshop.schedule_time || ""}</strong>.</p>
+                    <p><strong>Join Live Session:</strong> <a href="${zoomLink}" style="color:#9e4f33;font-weight:bold;">${zoomLink}</a></p><p>You can also access this link anytime on the website in the <strong>Live Workshops</strong> section.</p>
                     <p style="font-size:13px;color:#57534e;">For any queries contact - artisanhubcrew@gmail.com</p>
                   </div>`
               });

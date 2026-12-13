@@ -1002,7 +1002,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     const data = await res.json();
     if (res.ok) {
+      if (data.zoom_link) {
+      fb.innerHTML = `Seat reserved! <strong>Live Workshop Link:</strong> <a href="${data.zoom_link}" target="_blank" rel="noopener" style="color:#2b6e44;text-decoration:underline;font-weight:700;">${data.zoom_link}</a>`;
+    } else {
       fb.textContent = data.message;
+    }
       fb.classList.remove('hidden');
       await openWorkshopAcademy();
     } else {
@@ -1044,7 +1048,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     const data = await res.json();
     if (res.ok) {
+      if (data.zoom_link) {
+      fb.innerHTML = `Seat reserved! <strong>Live Workshop Link:</strong> <a href="${data.zoom_link}" target="_blank" rel="noopener" style="color:#2b6e44;text-decoration:underline;font-weight:700;">${data.zoom_link}</a>`;
+    } else {
       fb.textContent = data.message;
+    }
       fb.classList.remove('hidden');
       e.target.reset();
       commissionRefImageDataUrl = '';

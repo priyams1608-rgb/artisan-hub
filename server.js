@@ -342,7 +342,7 @@ app.post('/api/auth/register', async (req, res) => {
     res.status(500).json({ error: 'Registration failed: ' + err.message });
   }
 });
-require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
+
 app.post('/api/auth/login', async (req, res) => {
   try {
     const { email, password, expectedRole } = req.body;
@@ -814,7 +814,7 @@ app.post('/api/workshops/:id/book', async (req, res) => {
       return res.status(400).json({ error: 'Please provide your name and a valid email address.' });
     }
 
-    const ws = await dbGet('SELECT * FROM workshops WHERE id = ?', [workshopId]);
+    const ws = await dbGet('SELECT w.*, z.zoom_link FROM workshops w LEFT JOIN workshop_zoom_links z ON w.id = z.workshop_id WHERE w.id = ?', [workshopId]);
     if (!ws) return res.status(404).json({ error: 'Workshop not found.' });
     if (ws.seats_left <= 0) return res.status(400).json({ error: 'This workshop is fully booked.' });
 
@@ -823,11 +823,11 @@ app.post('/api/workshops/:id/book', async (req, res) => {
       'INSERT INTO workshop_bookings (workshop_id, attendee_name, attendee_email) VALUES (?, ?, ?)',
       [workshopId, cleanName, cleanEmail]
     );
-    if (app.locals.sendWorkshopConfirmation) { await app.locals.sendWorkshopConfirmation({ name: cleanName, email: cleanEmail, workshopObj: ws }); }
     let emailStatus = null; if (app.locals.sendWorkshopConfirmation) { emailStatus = await app.locals.sendWorkshopConfirmation({ workshopId, name: cleanName, email: cleanEmail, workshopObj: ws }); }
 
-    const updated = await dbGet('SELECT * FROM workshops WHERE id = ?', [workshopId]);
-    res.json({ message: `Seat reserved for "${ws.title}"!`, workshop: updated, emailStatus });
+    const updated = await dbGet('SELECT w.*, z.zoom_link FROM workshops w LEFT JOIN workshop_zoom_links z ON w.id = z.workshop_id WHERE w.id = ?', [workshopId]);
+    const joinText = ws.zoom_link ? ` Join Link: ${ws.zoom_link}` : ' The live link will be emailed to you shortly.';
+    res.json({ message: `Seat reserved for "${ws.title}"!${joinText}`, workshop: updated, zoom_link: ws.zoom_link || '', emailStatus });
   } catch (err) {
     res.status(500).json({ error: 'Could not reserve workshop seat.' });
   }
