@@ -11,7 +11,15 @@ function initArtisanUpgrades(app, db) {
     email TEXT,
     phone TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-  )`);
+  )`, () => {
+    // Ensure columns exist even if an older workshop_registrations table was already present
+    db.run("ALTER TABLE workshop_registrations ADD COLUMN workshop_id INTEGER", () => {});
+    db.run("ALTER TABLE workshop_registrations ADD COLUMN user_id INTEGER", () => {});
+    db.run("ALTER TABLE workshop_registrations ADD COLUMN name TEXT", () => {});
+    db.run("ALTER TABLE workshop_registrations ADD COLUMN email TEXT", () => {});
+    db.run("ALTER TABLE workshop_registrations ADD COLUMN phone TEXT", () => {});
+    db.run("ALTER TABLE workshop_registrations ADD COLUMN created_at DATETIME DEFAULT CURRENT_TIMESTAMP", () => {});
+  });
 
   function decodeUserFromReq(req) {
     try {
@@ -94,12 +102,18 @@ function initArtisanUpgrades(app, db) {
             const ws = payload.workshop || {};
             const body = req.body || {};
             const decoded = decodeUserFromReq(req);
+            const pathWorkshopId = (req.path.match(/workshops?\/(\d+)/i) || [])[1];
+            const finalWorkshopId = ws.id || body.workshopId || body.workshop_id || pathWorkshopId || null;
 
             const finishWorkshopNotify = (learner) => {
               if (!learner.email) return;
               db.run(
                 "INSERT INTO workshop_registrations (workshop_id, user_id, name, email, phone) VALUES (?, ?, ?, ?, ?)",
-                [ws.id || null, (decoded && decoded.id) || null, learner.name, learner.email, learner.phone]
+                [finalWorkshopId, (decoded && decoded.id) || null, learner.name, learner.email, learner.phone],
+                function (insErr) {
+                  if (insErr) console.error("[WorkshopHook] DB INSERT error:", insErr.message);
+                  else console.log("[WorkshopHook] DB INSERT success, rowId=", this.lastID);
+                }
               );
               sendArtisanEmail({
                 to: learner.email,
@@ -240,11 +254,44 @@ function initArtisanUpgrades(app, db) {
               FROM workshop_registrations wr
               LEFT JOIN workshops w ON wr.workshop_id = w.id
               ORDER BY wr.id DESC`, [], (rErr, registrations) => {
+        if (rErr) console.error("[TrackingSheets] registrations query error:", rErr.message);
         db.all("SELECT * FROM workshops ORDER BY id DESC", [], (wErr, workshops) => {
-          res.json({
-            orders: orders || [],
-            registrations: registrations || [],
-            workshops: workshops || []
+          const regList = (registrations || []).map(r => ({
+            ...r,
+            name: r.name || r.student_name || r.learner_name || "",
+            email: r.email || r.student_email || r.learner_email || "",
+            phone: r.phone || r.mobile || "-"
+          }));
+
+          // Also pull any prior bookings from workshop_bookings if that table exists in server.js
+          db.all(`SELECT wb.*, w.title AS workshop_title
+                  FROM workshop_bookings wb
+                  LEFT JOIN workshops w ON wb.workshop_id = w.id
+                  ORDER BY wb.id DESC`, [], (bErr, bookings) => {
+            if (!bErr && Array.isArray(bookings) && bookings.length) {
+              const seen = new Set(regList.map(x => `${x.email}|${x.workshop_id}`));
+              for (const b of bookings) {
+                const em = b.email || b.user_email || b.student_email || "";
+                const key = `${em}|${b.workshop_id}`;
+                if (!seen.has(key)) {
+                  regList.push({
+                    id: b.id,
+                    workshop_id: b.workshop_id,
+                    workshop_title: b.workshop_title || b.workshop_id || "",
+                    name: b.name || b.user_name || b.student_name || "",
+                    email: em,
+                    phone: b.phone || "-",
+                    created_at: b.created_at || b.booked_at || ""
+                  });
+                }
+              }
+            }
+
+            res.json({
+              orders: orders || [],
+              registrations: regList,
+              workshops: workshops || []
+            });
           });
         });
       });
