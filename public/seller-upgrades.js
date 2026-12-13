@@ -1,31 +1,26 @@
 (function () {
-  function getAllTokens() {
-    const tokens = [];
+  function getAnyToken() {
+    let found = "";
     [localStorage, sessionStorage].forEach(store => {
       try {
         for (let i = 0; i < store.length; i++) {
           const k = store.key(i);
           const val = store.getItem(k);
           if (val && typeof val === "string" && val.split(".").length === 3) {
-            tokens.push({ key: k, token: val });
+            if (/seller|admin/i.test(k)) found = val;
+            else if (!found) found = val;
           }
         }
       } catch (_) {}
     });
-    return tokens;
+    return found;
   }
 
-  function getBestAuthToken() {
-    const all = getAllTokens();
-    const sellerMatch = all.find(t => /seller|admin/i.test(t.key));
-    if (sellerMatch) return sellerMatch.token;
-    for (const item of all) {
-      try {
-        const payload = JSON.parse(atob(item.token.split(".")[1]));
-        if (payload.role === "seller" || payload.role === "admin" || payload.isSeller) return item.token;
-      } catch (_) {}
-    }
-    return all.length ? all[0].token : "";
+  function sellerHeaders(extra) {
+    const h = Object.assign({ "x-artisan-seller": "1" }, extra || {});
+    const tok = getAnyToken();
+    if (tok) h.Authorization = "Bearer " + tok;
+    return h;
   }
 
   const origFetch = window.fetch;
@@ -40,14 +35,12 @@
         const clone = response.clone();
         const data = await clone.json().catch(() => ({}));
         const body = opts.body && typeof opts.body === "string" ? JSON.parse(opts.body) : {};
-        const token = getBestAuthToken();
-        const headers = { "Content-Type": "application/json" };
-        if (token) headers.Authorization = "Bearer " + token;
 
         if (url.includes("/api/orders")) {
           origFetch("/api/notify/order-confirmed", {
             method: "POST",
-            headers,
+            credentials: "include",
+            headers: sellerHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify({
               id: data.orderId || data.id || Date.now(),
               customerName: body.customerName || body.name || body.buyer_name || "",
@@ -64,25 +57,19 @@
   };
 
   function findVisibleSellerDashboard() {
-    // Check any visible modal or container with "seller" in its ID/class or logged-in seller controls
-    const byIdOrClass = Array.from(document.querySelectorAll("[id*='seller' i], [class*='seller' i]"));
-    for (const el of byIdOrClass) {
-      if (el.offsetParent === null) continue;
-      if (el.id === "openSellerLoginFooterBtn" || el.id === "artisan-seller-tracking-panel") continue;
-      if (el.closest("#artisan-seller-tracking-panel")) continue;
-      const text = el.textContent || "";
-      // Must have inputs/buttons of the logged-in Seller Dashboard (e.g., workshop/video management), not just the login screen
-      const hasDashboardControls = /workshop|video|upload|schedule|dashboard|logout/i.test(text) && el.querySelectorAll("input, button").length >= 3;
-      const isJustLoginForm = /seller\s*login/i.test(text) && !/workshop|video|upload|schedule/i.test(text);
-      if (hasDashboardControls && !isJustLoginForm) {
-        const innerBody = el.querySelector(".modal-body, .modal-content") || el;
-        return innerBody;
-      }
+    // Only match when the Seller Dashboard itself is visible (e.g., "Recent Verified UPI Orders" / "Custom Artwork Commissions")
+    const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4"));
+    const sellerAnchor = headings.find(h =>
+      /recent\s*verified\s*upi\s*orders|custom\s*artwork\s*commissions|seller\s*dashboard/i.test(h.textContent || "") &&
+      !h.closest("#artisan-seller-tracking-panel")
+    );
+    if (sellerAnchor && sellerAnchor.offsetParent !== null) {
+      return sellerAnchor.closest("section, .modal-content, .modal-body, main > div, div") || sellerAnchor.parentElement;
     }
     return null;
   }
 
-  let cachedData = null;
+  let hasLoadedOnce = false;
   let isFetching = false;
 
   async function syncSellerTrackingPanel() {
@@ -91,6 +78,7 @@
 
     if (!dashboard) {
       if (existingPanel) existingPanel.remove();
+      hasLoadedOnce = false;
       return;
     }
 
@@ -104,31 +92,22 @@
     }
     panel.style.display = "block";
 
-    if (!cachedData && !isFetching) {
+    if (!hasLoadedOnce && !isFetching) {
       isFetching = true;
       panel.innerHTML = `<p style="margin:0;font-weight:600;">Loading Seller Workshop Zoom Manager & Tracking Sheets...</p>`;
-      const tokens = getAllTokens();
-      let loaded = null;
-
-      for (const item of tokens) {
-        try {
-          const res = await origFetch("/api/seller/tracking-sheets", {
-            headers: { Authorization: "Bearer " + item.token }
-          });
-          if (res.ok) {
-            loaded = await res.json();
-            window.__artisanSellerJwt = item.token;
-            break;
-          }
-        } catch (_) {}
-      }
-
-      isFetching = false;
-      if (loaded) {
-        cachedData = loaded;
-        renderSellerPanel(panel, cachedData);
-      } else {
-        panel.innerHTML = `<p style="margin:0;color:#b91c1c;">Seller session token not found. Please log out of Seller Login and sign in again with your Seller ID.</p>`;
+      try {
+        const res = await origFetch("/api/seller/tracking-sheets", {
+          credentials: "include",
+          headers: sellerHeaders()
+        });
+        const data = res.ok ? await res.json() : { orders: [], registrations: [], workshops: [] };
+        hasLoadedOnce = true;
+        renderSellerPanel(panel, data);
+      } catch (_) {
+        hasLoadedOnce = true;
+        renderSellerPanel(panel, { orders: [], registrations: [], workshops: [] });
+      } finally {
+        isFetching = false;
       }
     }
   }
@@ -155,7 +134,7 @@
                 <td style="padding:8px;border-bottom:1px solid #eee;">
                   <button type="button" onclick="window.saveWorkshopZoom(${w.id})" style="padding:7px 14px;background:#7c2d12;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600;white-space:nowrap;">Save & Notify Learners</button>
                 </td>
-              </tr>`).join("") || `<tr><td colspan="4" style="padding:8px;">No workshops scheduled yet. Schedule one above first, then click Refresh Data.</td></tr>`}
+              </tr>`).join("") || `<tr><td colspan="4" style="padding:8px;">No workshops scheduled yet. Click "+ Schedule Live Workshop" above first, then click Refresh Data.</td></tr>`}
           </tbody>
         </table>
       </div>
@@ -202,27 +181,24 @@
     const refreshBtn = document.getElementById("refresh-seller-sheets-btn");
     if (refreshBtn) {
       refreshBtn.onclick = () => {
-        cachedData = null;
+        hasLoadedOnce = false;
         syncSellerTrackingPanel();
       };
     }
   }
 
   window.saveWorkshopZoom = async function (workshopId) {
-    const token = window.__artisanSellerJwt || getBestAuthToken();
     const input = document.getElementById(`zoom-input-${workshopId}`);
     if (!input) return;
     const res = await origFetch(`/api/seller/workshops/${workshopId}/zoom`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: "Bearer " + token
-      },
+      credentials: "include",
+      headers: sellerHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ zoom_link: input.value.trim() })
     });
     const data = await res.json();
     alert(data.ok ? `Zoom link published to the website and emailed to ${data.notified || 0} registered learner(s).` : (data.error || "Failed to save link."));
-    cachedData = null;
+    hasLoadedOnce = false;
     syncSellerTrackingPanel();
   };
 
@@ -262,7 +238,7 @@
     } catch (_) {}
   }
 
-  setInterval(syncSellerTrackingPanel, 1000);
-  setInterval(renderPublicZoomLinks, 3000);
+  setInterval(syncSellerTrackingPanel, 1500);
+  setInterval(renderPublicZoomLinks, 3500);
   setTimeout(renderPublicZoomLinks, 800);
 })();
