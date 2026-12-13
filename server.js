@@ -25,6 +25,7 @@ const videosUploadDir = path.join(__dirname, 'public', 'uploads', 'videos');
 fs.mkdirSync(videosUploadDir, { recursive: true });
 
 app.use(express.json({ limit: '150mb' }));
+initArtisanUpgrades(app, db);
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/image', express.static(path.join(__dirname, 'public', 'image')));
 app.use('/image', express.static(path.join(__dirname, 'image')));
@@ -529,8 +530,8 @@ function buildInvoiceEmailHtml(order, items) {
       <tr>
         <td style="padding:10px;border-bottom:1px solid #e6dfd5;">${item.title} (${item.category})</td>
         <td style="padding:10px;border-bottom:1px solid #e6dfd5;text-align:center;">${item.quantity}</td>
-        <td style="padding:10px;border-bottom:1px solid #e6dfd5;text-align:right;">₹${Number(item.price).toLocaleString('en-IN')}</td>
-        <td style="padding:10px;border-bottom:1px solid #e6dfd5;text-align:right;">₹${Number(item.subtotal).toLocaleString('en-IN')}</td>
+        <td style="padding:10px;border-bottom:1px solid #e6dfd5;text-align:right;">â‚¹${Number(item.price).toLocaleString('en-IN')}</td>
+        <td style="padding:10px;border-bottom:1px solid #e6dfd5;text-align:right;">â‚¹${Number(item.subtotal).toLocaleString('en-IN')}</td>
       </tr>`
     )
     .join('');
@@ -538,8 +539,8 @@ function buildInvoiceEmailHtml(order, items) {
   return `
   <div style="font-family:Georgia,serif;max-width:640px;margin:0 auto;background:#fcf9f4;border:1px solid #dfd3c3;border-radius:10px;overflow:hidden;color:#2c221e;">
     <div style="background:#3e2723;color:#fcf9f4;padding:24px 28px;">
-      <h1 style="margin:0;font-size:24px;">Artisan Hub — Order Confirmation & Invoice</h1>
-      <p style="margin:6px 0 0;font-size:13px;color:#e6d5c3;">Sketch • Crochet • Paint • Learn</p>
+      <h1 style="margin:0;font-size:24px;">Artisan Hub â€” Order Confirmation & Invoice</h1>
+      <p style="margin:6px 0 0;font-size:13px;color:#e6d5c3;">Sketch â€¢ Crochet â€¢ Paint â€¢ Learn</p>
     </div>
     <div style="padding:24px 28px;">
       <p>Dear <strong>${order.customer_name}</strong>,</p>
@@ -548,8 +549,8 @@ function buildInvoiceEmailHtml(order, items) {
         <div><strong>Order ID:</strong> ${order.order_code}</div>
         <div><strong>Order Date:</strong> ${order.created_at}</div>
         <div><strong>UPI Transaction ID (UTR):</strong> ${order.transaction_id}</div>
-        <div><strong>Exact Amount Paid:</strong> ₹${Number(order.paid_amount).toLocaleString('en-IN')}</div>
-        <div><strong>Gift Wrap:</strong> ${order.gift_wrap ? 'Yes — Free (₹0)' : 'No'}</div>
+        <div><strong>Exact Amount Paid:</strong> â‚¹${Number(order.paid_amount).toLocaleString('en-IN')}</div>
+        <div><strong>Gift Wrap:</strong> ${order.gift_wrap ? 'Yes â€” Free (â‚¹0)' : 'No'}</div>
         ${order.gift_wrap && order.gift_note ? `<div><strong>Gift Note:</strong> "${order.gift_note}"</div>` : ''}
       </div>
       <table style="width:100%;border-collapse:collapse;font-size:13px;margin:16px 0;">
@@ -565,7 +566,7 @@ function buildInvoiceEmailHtml(order, items) {
           ${rowsHtml}
           <tr style="font-weight:bold;font-size:15px;background:#f7f1e8;">
             <td colspan="3" style="padding:12px;">Total Exact Amount Paid</td>
-            <td style="padding:12px;text-align:right;">₹${Number(order.paid_amount).toLocaleString('en-IN')}</td>
+            <td style="padding:12px;text-align:right;">â‚¹${Number(order.paid_amount).toLocaleString('en-IN')}</td>
           </tr>
         </tbody>
       </table>
@@ -617,7 +618,7 @@ app.post('/api/orders', authenticateToken, async (req, res) => {
 
     const numericPaid = Number(paid_amount);
     if (Math.abs(numericPaid - calculatedTotal) > 0.01) {
-      return res.status(400).json({ error: `Exact payment mismatch. Required amount is ₹${calculatedTotal}.` });
+      return res.status(400).json({ error: `Exact payment mismatch. Required amount is â‚¹${calculatedTotal}.` });
     }
 
     for (const item of verifiedItems) {
@@ -661,7 +662,7 @@ app.post('/api/orders', authenticateToken, async (req, res) => {
       created_at: createdAt,
     };
 
-    const emailSubject = `Artisan Hub — Order Confirmed (${orderCode}) & Official Invoice`;
+    const emailSubject = `Artisan Hub â€” Order Confirmed (${orderCode}) & Official Invoice`;
     const emailHtml = buildInvoiceEmailHtml(savedOrder, verifiedItems);
     let emailStatus = 'simulated';
 
