@@ -1,4 +1,5 @@
 const nodemailer = require("nodemailer");
+const jwt = require("jsonwebtoken");
 
 function initArtisanUpgrades(app, db) {
   db.run("ALTER TABLE workshops ADD COLUMN zoom_link TEXT DEFAULT ''", () => {});
@@ -11,6 +12,23 @@ function initArtisanUpgrades(app, db) {
     phone TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )`);
+
+  function requireSellerAuth(req, res, next) {
+    const authHeader = req.headers.authorization || "";
+    const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+    if (!token) return res.status(401).json({ error: "Seller authentication required" });
+    try {
+      const secret = process.env.JWT_SECRET || "artisan_hub_secret_key_2026";
+      const decoded = jwt.verify(token, secret);
+      if (decoded && decoded.role && decoded.role !== "seller") {
+        return res.status(403).json({ error: "Seller access only" });
+      }
+      req.seller = decoded;
+      next();
+    } catch (e) {
+      return res.status(401).json({ error: "Invalid or expired seller token" });
+    }
+  }
 
   async function sendArtisanEmail({ to, subject, html, attachmentName, attachmentContent }) {
     if (!to) return;
@@ -139,7 +157,7 @@ function initArtisanUpgrades(app, db) {
     }
   });
 
-  app.post("/api/seller/workshops/:id/zoom", (req, res) => {
+  app.post("/api/seller/workshops/:id/zoom", requireSellerAuth, (req, res) => {
     const workshopId = req.params.id;
     const { zoom_link } = req.body || {};
     db.run("UPDATE workshops SET zoom_link = ? WHERE id = ?", [zoom_link || "", workshopId], function (err) {
@@ -170,7 +188,7 @@ function initArtisanUpgrades(app, db) {
     });
   });
 
-  app.get("/api/seller/tracking-sheets", (req, res) => {
+  app.get("/api/seller/tracking-sheets", requireSellerAuth, (req, res) => {
     db.all("SELECT * FROM orders ORDER BY id DESC", [], (oErr, orders) => {
       db.all(`SELECT wr.*, w.title AS workshop_title, w.date AS workshop_date, w.time AS workshop_time, w.zoom_link
               FROM workshop_registrations wr

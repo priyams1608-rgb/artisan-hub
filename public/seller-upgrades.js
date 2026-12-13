@@ -48,26 +48,70 @@
     return response;
   };
 
-  async function loadSellerTrackingPanel() {
-    const dashboard = document.getElementById("sellerDashboard") || document.querySelector("[data-seller-dashboard]") || document.body;
-    if (!dashboard) return;
+  function getSellerToken() {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      const val = localStorage.getItem(k);
+      if (val && val.split(".").length === 3 && (k.toLowerCase().includes("seller") || k.toLowerCase().includes("token") || k.toLowerCase().includes("auth"))) {
+        try {
+          const payload = JSON.parse(atob(val.split(".")[1]));
+          if (!payload.role || payload.role === "seller") return val;
+        } catch (_) {}
+      }
+    }
+    return null;
+  }
 
-    let panel = document.getElementById("artisan-seller-tracking-panel");
-    if (!panel) {
-      panel = document.createElement("div");
-      panel.id = "artisan-seller-tracking-panel";
-      panel.style.cssText = "margin:24px auto;max-width:1100px;padding:20px;background:#fff;border:1px solid #e7e5e4;border-radius:12px;";
-      dashboard.appendChild(panel);
+  function findSellerDashboardContainer() {
+    const byId = document.querySelector("#sellerDashboard, #seller-dashboard, #sellerSection, #seller-section, #sellerPanel, [data-seller-dashboard]");
+    if (byId) return byId;
+
+    const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4"));
+    const dashHeading = headings.find(h => /seller\s*dashboard|studio\s*seller|manage\s*workshops|schedule\s*workshop/i.test(h.textContent || ""));
+    if (dashHeading) {
+      return dashHeading.closest("section, .modal-content, .dashboard, div") || dashHeading.parentElement;
+    }
+    return null;
+  }
+
+  async function syncSellerTrackingPanel() {
+    const token = getSellerToken();
+    const existingPanel = document.getElementById("artisan-seller-tracking-panel");
+
+    if (!token) {
+      if (existingPanel) existingPanel.remove();
+      return;
     }
 
-    const res = await origFetch("/api/seller/tracking-sheets");
-    if (!res.ok) return;
+    const dashboard = findSellerDashboardContainer();
+    if (!dashboard || dashboard.offsetParent === null) {
+      if (existingPanel) existingPanel.style.display = "none";
+      return;
+    }
+
+    let panel = existingPanel;
+    if (!panel || panel.parentElement !== dashboard) {
+      if (panel) panel.remove();
+      panel = document.createElement("div");
+      panel.id = "artisan-seller-tracking-panel";
+      panel.style.cssText = "margin-top:24px;padding:20px;background:#fafaf9;border:1px solid #e7e5e4;border-radius:12px;";
+      dashboard.appendChild(panel);
+    }
+    panel.style.display = "block";
+
+    const res = await origFetch("/api/seller/tracking-sheets", {
+      headers: { Authorization: "Bearer " + token }
+    });
+    if (!res.ok) {
+      panel.remove();
+      return;
+    }
     const { orders, registrations, workshops } = await res.json();
 
     panel.innerHTML = `
       <h3 style="margin-top:0;">Live Workshops — Post Zoom Link (2 Hours Before Start)</h3>
       <div style="overflow-x:auto;margin-bottom:24px;">
-        <table style="width:100%;border-collapse:collapse;font-size:14px;">
+        <table style="width:100%;border-collapse:collapse;font-size:14px;background:#fff;">
           <thead><tr style="background:#f5f5f4;text-align:left;">
             <th style="padding:8px;">Workshop</th><th style="padding:8px;">Schedule</th><th style="padding:8px;">Zoom Link</th><th style="padding:8px;">Action</th>
           </tr></thead>
@@ -89,7 +133,7 @@
 
       <h3>Workshop Registrations Sheet (${registrations.length})</h3>
       <div style="overflow-x:auto;margin-bottom:24px;">
-        <table style="width:100%;border-collapse:collapse;font-size:14px;">
+        <table style="width:100%;border-collapse:collapse;font-size:14px;background:#fff;">
           <thead><tr style="background:#f5f5f4;text-align:left;">
             <th style="padding:8px;">Learner</th><th style="padding:8px;">Email</th><th style="padding:8px;">Phone</th><th style="padding:8px;">Workshop</th><th style="padding:8px;">Registered At</th>
           </tr></thead>
@@ -108,7 +152,7 @@
 
       <h3>Customer Orders & Payments Sheet (${orders.length})</h3>
       <div style="overflow-x:auto;">
-        <table style="width:100%;border-collapse:collapse;font-size:14px;">
+        <table style="width:100%;border-collapse:collapse;font-size:14px;background:#fff;">
           <thead><tr style="background:#f5f5f4;text-align:left;">
             <th style="padding:8px;">Order #</th><th style="padding:8px;">Customer</th><th style="padding:8px;">Email</th><th style="padding:8px;">Total</th><th style="padding:8px;">Status</th>
           </tr></thead>
@@ -128,19 +172,21 @@
   }
 
   window.saveWorkshopZoom = async function (workshopId) {
+    const token = getSellerToken();
     const input = document.getElementById(`zoom-input-${workshopId}`);
-    if (!input) return;
+    if (!input || !token) return;
     const res = await origFetch(`/api/seller/workshops/${workshopId}/zoom`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + token
+      },
       body: JSON.stringify({ zoom_link: input.value.trim() })
     });
     const data = await res.json();
-    alert(data.ok ? `Zoom link saved and notification emailed to ${data.notified || 0} registered learner(s).` : "Failed to save link.");
-    loadSellerTrackingPanel();
+    alert(data.ok ? `Zoom link saved and notification emailed to ${data.notified || 0} registered learner(s).` : (data.error || "Failed to save link."));
+    syncSellerTrackingPanel();
   };
 
-  window.addEventListener("DOMContentLoaded", () => {
-    setTimeout(loadSellerTrackingPanel, 1200);
-  });
+  setInterval(syncSellerTrackingPanel, 1500);
 })();
