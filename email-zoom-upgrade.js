@@ -207,6 +207,22 @@ function initArtisanUpgrades(app, db) {
     res.json({ ok: true });
   });
 
+  // Cascade delete workshop registrations and zoom links when a workshop is removed
+  app.use((req, res, next) => {
+    if (req.method === "DELETE" && /workshops?\/(\d+)/i.test(req.path)) {
+      const workshopId = (req.path.match(/workshops?\/(\d+)/i) || [])[1];
+      if (workshopId) {
+        const origJson = res.json.bind(res);
+        res.json = function (payload) {
+          db.run("DELETE FROM workshop_registrations WHERE workshop_id = ?", [workshopId], () => {});
+          db.run("DELETE FROM workshop_zoom_links WHERE workshop_id = ?", [workshopId], () => {});
+          return origJson(payload);
+        };
+      }
+    }
+    next();
+  });
+
   app.use((req, res, next) => {
     if (req.method === "POST" && /workshop/i.test(req.path) && !req.path.includes("record-registration")) {
       const origJson = res.json.bind(res);
@@ -412,14 +428,35 @@ function initArtisanUpgrades(app, db) {
          ORDER BY w.id DESC`,
         [],
         (wErr, workshops) => {
+          const activeWorkshops = workshops || [];
           const wsTitleMap = new Map();
-          (workshops || []).forEach(w => wsTitleMap.set(String(w.id), w.title || ""));
+          activeWorkshops.forEach(w => wsTitleMap.set(String(w.id), w.title || ""));
+
+          // Purge orphaned registrations and zoom links whose workshop no longer exists
+          if (activeWorkshops.length === 0) {
+            db.run("DELETE FROM workshop_registrations", () => {});
+            db.run("DELETE FROM workshop_zoom_links", () => {});
+            return res.json({
+              orders: orders || [],
+              registrations: [],
+              workshops: []
+            });
+          } else {
+            const ids = activeWorkshops.map(w => Number(w.id)).filter(n => !Number.isNaN(n));
+            if (ids.length > 0) {
+              const placeholders = ids.map(() => "?").join(",");
+              db.run(`DELETE FROM workshop_registrations WHERE workshop_id IS NOT NULL AND workshop_id NOT IN (${placeholders})`, ids, () => {});
+              db.run(`DELETE FROM workshop_zoom_links WHERE workshop_id NOT IN (${placeholders})`, ids, () => {});
+            }
+          }
 
           db.all("SELECT * FROM workshop_registrations ORDER BY id DESC", [], (rErr, registrations) => {
             const seen = new Set();
             const regList = [];
 
             for (const r of (registrations || [])) {
+              // Skip registrations belonging to deleted workshops
+              if (r.workshop_id != null && !wsTitleMap.has(String(r.workshop_id))) continue;
               const norm = normalizeRegistrationRow(r, wsTitleMap.get(String(r.workshop_id)));
               if (!norm.name && !norm.email) continue;
               const key = `${norm.email.toLowerCase()}|${norm.name.toLowerCase()}|${norm.workshop_id || ""}`;
@@ -432,7 +469,7 @@ function initArtisanUpgrades(app, db) {
             res.json({
               orders: orders || [],
               registrations: regList,
-              workshops: workshops || []
+              workshops: activeWorkshops
             });
           });
         }
