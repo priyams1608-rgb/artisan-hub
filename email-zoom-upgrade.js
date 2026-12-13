@@ -165,6 +165,7 @@ function initArtisanUpgrades(app, db) {
     return { ok: false, reason: "missing_brevo_key" };
   }
 
+  app.locals.sendWorkshopConfirmation = triggerWorkshopConfirmationEmail;
   function triggerWorkshopConfirmationEmail({ workshopId, name, email, workshopObj }) {
     const cleanEmail = (email || "").trim();
     if (!cleanEmail || !cleanEmail.includes("@")) return;
@@ -185,7 +186,7 @@ function initArtisanUpgrades(app, db) {
 
       sendArtisanEmail({
         to: cleanEmail,
-        subject: `Workshop Registration Confirmed: ${title} — Artisan Hub`,
+        subject: `Workshop Registration Confirmed: ${title} â€” Artisan Hub`,
         html: `
           <div style="font-family:Arial,sans-serif;line-height:1.6;color:#1c1917;">
             <h2>Registration Successful!</h2>
@@ -356,7 +357,7 @@ function initArtisanUpgrades(app, db) {
     return `<!DOCTYPE html>
 <html><head><meta charset="UTF-8"><title>Invoice #${order.id}</title></head>
 <body style="font-family:Arial,sans-serif;max-width:650px;margin:24px auto;padding:24px;border:1px solid #e5e7eb;color:#1c1917;">
-  <h2 style="margin:0 0 4px;">Artisan Hub — Tax & Order Invoice</h2>
+  <h2 style="margin:0 0 4px;">Artisan Hub â€” Tax & Order Invoice</h2>
   <p style="margin:0 0 16px;color:#57534e;">Order ID: <strong>#${order.id}</strong> | Date: ${new Date().toLocaleDateString("en-IN")}</p>
   <p><strong>Customer:</strong> ${order.customerName || "Valued Customer"} (${order.customerEmail || ""})</p>
   <table style="width:100%;border-collapse:collapse;margin:16px 0;">
@@ -369,7 +370,7 @@ function initArtisanUpgrades(app, db) {
     </thead>
     <tbody>${rows}</tbody>
   </table>
-  <p><strong>Gift Wrap:</strong> ${order.giftWrap ? "Add Gift Wrap — FREE (&#8377;0)" : "No"}</p>
+  <p><strong>Gift Wrap:</strong> ${order.giftWrap ? "Add Gift Wrap â€” FREE (&#8377;0)" : "No"}</p>
   <h3>Total Paid: &#8377;${Number(order.total || 0).toFixed(2)}</h3>
   <p style="margin-top:24px;font-size:13px;color:#57534e;">For any queries contact - artisanhubcrew@gmail.com</p>
 </body></html>`;
@@ -384,12 +385,12 @@ function initArtisanUpgrades(app, db) {
       const invoiceHtml = buildInvoiceHtml({ ...order, customerEmail: targetEmail, customerName: targetName });
       const result = await sendArtisanEmail({
         to: targetEmail,
-        subject: `Order Confirmed (#${order.id}) — Artisan Hub`,
+        subject: `Order Confirmed (#${order.id}) â€” Artisan Hub`,
         html: `
           <div style="font-family:Arial,sans-serif;line-height:1.6;color:#1c1917;">
             <h2>Thank you for your time. Thank you for shopping with Artisan Hub.</h2>
             <p>Your order <strong>#${order.id}</strong> is confirmed. Please download the invoice below.</p>
-            <p><strong>Total Paid:</strong> &#8377;${Number(order.total || 0).toFixed(2)} | <strong>Gift Wrap:</strong> ${order.giftWrap ? "Add Gift Wrap — FREE (&#8377;0)" : "No"}</p>
+            <p><strong>Total Paid:</strong> &#8377;${Number(order.total || 0).toFixed(2)} | <strong>Gift Wrap:</strong> ${order.giftWrap ? "Add Gift Wrap â€” FREE (&#8377;0)" : "No"}</p>
             <p style="font-size:13px;color:#57534e;">For any queries contact - artisanhubcrew@gmail.com</p>
           </div>`,
         attachmentName: `ArtisanHub-Invoice-${order.id}.html`,
@@ -452,7 +453,7 @@ function initArtisanUpgrades(app, db) {
                 for (const learner of learners) {
                   await sendArtisanEmail({
                     to: learner.email,
-                    subject: `Live Workshop Zoom Link Available: ${workshop.title} — Artisan Hub`,
+                    subject: `Live Workshop Zoom Link Available: ${workshop.title} â€” Artisan Hub`,
                     html: `
                       <div style="font-family:Arial,sans-serif;line-height:1.6;color:#1c1917;">
                         <h2>Your Live Workshop Starts Soon!</h2>
