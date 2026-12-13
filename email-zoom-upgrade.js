@@ -17,24 +17,6 @@ function initArtisanUpgrades(app, db) {
     db.run("ALTER TABLE workshop_registrations ADD COLUMN created_at DATETIME DEFAULT CURRENT_TIMESTAMP", () => {});
   });
 
-  // Detect actual columns on the `users` table dynamically
-  let userCols = new Set();
-  db.all("PRAGMA table_info(users)", [], (err, cols) => {
-    if (!err && Array.isArray(cols)) {
-      cols.forEach(c => userCols.add(c.name));
-      console.log("[ArtisanUpgrades] Detected users columns:", Array.from(userCols));
-    }
-  });
-
-  function pickNameFromUserRow(row) {
-    if (!row) return "";
-    const candidates = [
-      row.name, row.full_name, row.fullName, row.username, row.user_name,
-      [row.first_name || row.firstName, row.last_name || row.lastName].filter(Boolean).join(" ")
-    ];
-    return (candidates.find(v => typeof v === "string" && v.trim() && v.trim().toLowerCase() !== "learner") || "").trim();
-  }
-
   function decodeUserFromReq(req) {
     if (req.user && typeof req.user === "object") return req.user;
     try {
@@ -63,6 +45,49 @@ function initArtisanUpgrades(app, db) {
     return res.status(401).json({ error: "Seller authentication required" });
   }
 
+  // Automatically extract Name, Email, and Timestamp from ANY SQLite row regardless of column names
+  function normalizeRegistrationRow(r, workshopTitleFallback) {
+    if (!r || typeof r !== "object") return { name: "", email: "", workshop_title: "", created_at: "" };
+
+    const skipKeys = new Set([
+      "id", "workshop_id", "user_id", "workshop_title", "workshop_date",
+      "workshop_time", "zoom_link", "created_at", "updated_at", "registered_at", "booked_at"
+    ]);
+
+    let email = (
+      r.email || r.participant_email || r.student_email || r.learner_email ||
+      r.attendee_email || r.user_email || r.customer_email || r.user_table_email || ""
+    ).toString().trim();
+
+    let name = (
+      r.name || r.participant_name || r.full_name || r.student_name || r.learner_name ||
+      r.attendee_name || r.user_name || r.username || r.customer_name || r.user_table_name || ""
+    ).toString().trim();
+
+    // Scan any other columns on the row in case server.js used a custom column name
+    for (const [k, v] of Object.entries(r)) {
+      if (skipKeys.has(k) || typeof v !== "string") continue;
+      const val = v.trim();
+      if (!val || val.toLowerCase() === "learner") continue;
+      if (!email && val.includes("@")) {
+        email = val;
+      } else if (!name && !val.includes("@") && !/^\d{4}-\d{2}-\d{2}/.test(val)) {
+        name = val;
+      }
+    }
+
+    if (name.toLowerCase() === "learner") name = "";
+
+    return {
+      id: r.id,
+      workshop_id: r.workshop_id,
+      workshop_title: r.workshop_title || workshopTitleFallback || r.workshop_id || "",
+      name,
+      email,
+      created_at: r.created_at || r.registered_at || r.booked_at || ""
+    };
+  }
+
   function extractLearnerInfo(body, payload, decoded, sessionUser) {
     const b = body || {};
     const p = payload || {};
@@ -89,10 +114,7 @@ function initArtisanUpgrades(app, db) {
     ];
     const cleanEmail = (emailCandidates.find(v => typeof v === "string" && v.includes("@")) || "").trim();
 
-    return {
-      name: cleanName.trim(),
-      email: cleanEmail
-    };
+    return { name: cleanName.trim(), email: cleanEmail };
   }
 
   async function sendArtisanEmail({ to, subject, html, attachmentName, attachmentContent }) {
@@ -122,8 +144,8 @@ function initArtisanUpgrades(app, db) {
         },
         body: JSON.stringify(payload)
       });
-      const respText = await res.text();
       if (!res.ok) {
+        const respText = await res.text();
         console.error("[ArtisanEmail] Brevo API FAILED:", res.status, respText);
         return { ok: false, status: res.status, error: respText };
       }
@@ -137,28 +159,29 @@ function initArtisanUpgrades(app, db) {
     const cleanName = (name || "").trim();
     if (!cleanEmail && !cleanName) return;
 
-    db.get(
-      "SELECT id, name, email FROM workshop_registrations WHERE LOWER(email) = LOWER(?) AND (workshop_id = ? OR workshop_id IS NULL) ORDER BY id DESC LIMIT 1",
-      [cleanEmail, workshopId || null],
-      (err, existing) => {
-        if (existing) {
-          const finalName = cleanName || existing.name || "";
-          const finalEmail = cleanEmail || existing.email || "";
-          db.run(
-            "UPDATE workshop_registrations SET name = ?, email = ?, user_id = COALESCE(?, user_id), workshop_id = COALESCE(?, workshop_id) WHERE id = ?",
-            [finalName, finalEmail, userId || null, workshopId || null, existing.id]
-          );
-        } else {
-          db.run(
-            "INSERT INTO workshop_registrations (workshop_id, user_id, name, email) VALUES (?, ?, ?, ?)",
-            [workshopId || null, userId || null, cleanName, cleanEmail]
-          );
-        }
+    db.all("SELECT * FROM workshop_registrations ORDER BY id DESC LIMIT 25", [], (err, rows) => {
+      const match = (rows || []).find(r => {
+        const norm = normalizeRegistrationRow(r);
+        return cleanEmail && norm.email.toLowerCase() === cleanEmail.toLowerCase() &&
+               (!workshopId || !r.workshop_id || String(r.workshop_id) === String(workshopId));
+      });
+      if (match) {
+        const norm = normalizeRegistrationRow(match);
+        const finalName = cleanName || norm.name || "";
+        const finalEmail = cleanEmail || norm.email || "";
+        db.run(
+          "UPDATE workshop_registrations SET name = ?, email = ?, user_id = COALESCE(?, user_id), workshop_id = COALESCE(?, workshop_id) WHERE id = ?",
+          [finalName, finalEmail, userId || null, workshopId || null, match.id]
+        );
+      } else {
+        db.run(
+          "INSERT INTO workshop_registrations (workshop_id, user_id, name, email) VALUES (?, ?, ?, ?)",
+          [workshopId || null, userId || null, cleanName, cleanEmail]
+        );
       }
-    );
+    });
   }
 
-  // Direct endpoint called by frontend form/session capture with exact Name & Email
   app.post("/api/workshops/record-registration", (req, res) => {
     const body = req.body || {};
     const decoded = decodeUserFromReq(req);
@@ -166,9 +189,7 @@ function initArtisanUpgrades(app, db) {
     const name = (body.name || "").trim();
     const email = (body.email || (decoded && decoded.email) || "").trim();
 
-    if (!name && !email) {
-      return res.json({ ok: false });
-    }
+    if (!name && !email) return res.json({ ok: false });
 
     saveWorkshopRegistration({
       workshopId,
@@ -180,7 +201,7 @@ function initArtisanUpgrades(app, db) {
     res.json({ ok: true });
   });
 
-  // Automatic server-side hook for workshop seat reservations
+  // Runs BEFORE server.js workshop route so res.json is always intercepted
   app.use((req, res, next) => {
     if (req.method === "POST" && /workshop/i.test(req.path) && !req.path.includes("record-registration")) {
       const origJson = res.json.bind(res);
@@ -224,15 +245,17 @@ function initArtisanUpgrades(app, db) {
               finishWorkshopNotify(extracted);
             } else if (decoded && decoded.id) {
               db.get("SELECT * FROM users WHERE id = ?", [decoded.id], (err, row) => {
+                const normUser = normalizeRegistrationRow(row);
                 finishWorkshopNotify({
-                  name: extracted.name || pickNameFromUserRow(row),
+                  name: extracted.name || normUser.name,
                   email: extracted.email || (row && row.email) || ""
                 });
               });
             } else if (extracted.email) {
               db.get("SELECT * FROM users WHERE LOWER(email) = LOWER(?)", [extracted.email], (err, row) => {
+                const normUser = normalizeRegistrationRow(row);
                 finishWorkshopNotify({
-                  name: extracted.name || pickNameFromUserRow(row),
+                  name: extracted.name || normUser.name,
                   email: extracted.email
                 });
               });
@@ -319,8 +342,16 @@ function initArtisanUpgrades(app, db) {
       db.get("SELECT * FROM workshops WHERE id = ?", [workshopId], (wErr, workshop) => {
         if (wErr || !workshop) return res.json({ ok: true, notified: 0 });
 
-        db.all("SELECT DISTINCT email, name FROM workshop_registrations WHERE workshop_id = ? AND email != ''", [workshopId], async (rErr, rows) => {
-          const learners = rows || [];
+        db.all("SELECT * FROM workshop_registrations WHERE workshop_id = ?", [workshopId], async (rErr, rows) => {
+          const seenEmails = new Set();
+          const learners = [];
+          for (const r of (rows || [])) {
+            const norm = normalizeRegistrationRow(r);
+            if (norm.email && !seenEmails.has(norm.email.toLowerCase())) {
+              seenEmails.add(norm.email.toLowerCase());
+              learners.push(norm);
+            }
+          }
           for (const learner of learners) {
             await sendArtisanEmail({
               to: learner.email,
@@ -343,37 +374,28 @@ function initArtisanUpgrades(app, db) {
 
   app.get("/api/seller/tracking-sheets", requireSellerAccess, (req, res) => {
     db.all("SELECT * FROM orders ORDER BY id DESC", [], (oErr, orders) => {
-      db.all(`SELECT wr.*, w.title AS workshop_title, w.date AS workshop_date, w.time AS workshop_time, w.zoom_link
-              FROM workshop_registrations wr
-              LEFT JOIN workshops w ON wr.workshop_id = w.id
-              ORDER BY wr.id DESC`, [], (rErr, registrations) => {
-        db.all("SELECT * FROM users", [], (uErr, users) => {
-          const userById = new Map();
-          const userByEmail = new Map();
-          (users || []).forEach(u => {
-            if (u.id != null) userById.set(String(u.id), u);
-            if (u.email) userByEmail.set(u.email.trim().toLowerCase(), u);
-          });
+      db.all("SELECT * FROM workshops ORDER BY id DESC", [], (wErr, workshops) => {
+        const wsTitleMap = new Map();
+        (workshops || []).forEach(w => wsTitleMap.set(String(w.id), w.title || ""));
 
-          db.all("SELECT * FROM workshops ORDER BY id DESC", [], (wErr, workshops) => {
-            const regList = (registrations || []).map(r => {
-              const em = (r.email || r.student_email || r.learner_email || "").trim();
-              const matchedUser = (r.user_id != null ? userById.get(String(r.user_id)) : null) ||
-                                  (em ? userByEmail.get(em.toLowerCase()) : null);
-              const rawName = (r.name || r.full_name || r.student_name || r.learner_name || pickNameFromUserRow(matchedUser) || "").trim();
-              const cleanName = (rawName && rawName.toLowerCase() !== "learner") ? rawName : "";
-              return {
-                ...r,
-                name: cleanName,
-                email: em || (matchedUser && matchedUser.email) || ""
-              };
-            }).filter(r => r.name || r.email);
+        db.all("SELECT * FROM workshop_registrations ORDER BY id DESC", [], (rErr, registrations) => {
+          const seen = new Set();
+          const regList = [];
 
-            res.json({
-              orders: orders || [],
-              registrations: regList,
-              workshops: workshops || []
-            });
+          for (const r of (registrations || [])) {
+            const norm = normalizeRegistrationRow(r, wsTitleMap.get(String(r.workshop_id)));
+            if (!norm.name && !norm.email) continue;
+            const key = `${norm.email.toLowerCase()}|${norm.name.toLowerCase()}|${norm.workshop_id || ""}`;
+            if (!seen.has(key)) {
+              seen.add(key);
+              regList.push(norm);
+            }
+          }
+
+          res.json({
+            orders: orders || [],
+            registrations: regList,
+            workshops: workshops || []
           });
         });
       });
