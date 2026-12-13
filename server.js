@@ -870,6 +870,7 @@ app.get('/api/custom-requests', authenticateToken, async (req, res) => {
   }
 });
 
+require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
 app.listen(PORT, () => {
   console.log(`Artisan Hub server running at http://localhost:${PORT}`);
 });
