@@ -13,27 +13,36 @@ function initArtisanUpgrades(app, db) {
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )`);
 
-  function requireSellerAuth(req, res, next) {
-    const authHeader = req.headers.authorization || "";
-    const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
-    if (!token) return res.status(401).json({ error: "Seller authentication required" });
+  function decodeUserFromReq(req) {
     try {
+      const authHeader = req.headers.authorization || "";
+      const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+      if (!token) return null;
       const secret = process.env.JWT_SECRET || "artisan_hub_secret_key_2026";
-      const decoded = jwt.verify(token, secret);
-      if (decoded && decoded.role && decoded.role !== "seller") {
-        return res.status(403).json({ error: "Seller access only" });
-      }
-      req.seller = decoded;
-      next();
-    } catch (e) {
-      return res.status(401).json({ error: "Invalid or expired seller token" });
+      return jwt.verify(token, secret);
+    } catch (_) {
+      return null;
     }
   }
 
+  function requireSellerAuth(req, res, next) {
+    const decoded = decodeUserFromReq(req);
+    if (!decoded) return res.status(401).json({ error: "Seller authentication required" });
+    if (decoded.role && decoded.role !== "seller") {
+      return res.status(403).json({ error: "Seller access only" });
+    }
+    req.seller = decoded;
+    next();
+  }
+
   async function sendArtisanEmail({ to, subject, html, attachmentName, attachmentContent }) {
-    if (!to) return;
+    if (!to) {
+      console.warn("[ArtisanEmail] Skipped sending — recipient email ('to') is empty.");
+      return { ok: false, reason: "missing_recipient" };
+    }
     const senderEmail = process.env.SMTP_USER || "artisanhubcrew@gmail.com";
     const senderName = "Artisan Hub";
+    console.log(`[ArtisanEmail] Attempting send to=${to} | subject="${subject}" | hasBrevoKey=${!!process.env.BREVO_API_KEY}`);
 
     if (process.env.BREVO_API_KEY) {
       const payload = {
@@ -57,26 +66,77 @@ function initArtisanUpgrades(app, db) {
         },
         body: JSON.stringify(payload)
       });
-      if (!res.ok) console.error("Brevo email error:", await res.text());
-      return;
+      const respText = await res.text();
+      if (!res.ok) {
+        console.error("[ArtisanEmail] Brevo API FAILED:", res.status, respText);
+        return { ok: false, status: res.status, error: respText };
+      }
+      console.log("[ArtisanEmail] Brevo API SUCCESS:", respText);
+      return { ok: true };
     }
 
-    if (process.env.SMTP_USER && process.env.SMTP_PASS) {
-      const transporter = nodemailer.createTransport({
-        service: "gmail",
-        auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
-      });
-      await transporter.sendMail({
-        from: `"${senderName}" <${senderEmail}>`,
-        to,
-        subject,
-        html,
-        attachments: attachmentName && attachmentContent
-          ? [{ filename: attachmentName, content: attachmentContent, contentType: "text/html" }]
-          : []
-      });
-    }
+    console.warn("[ArtisanEmail] BREVO_API_KEY is not set in Render Environment Variables!");
+    return { ok: false, reason: "missing_brevo_key" };
   }
+
+  // Server-side automatic hook: intercepts ANY workshop reservation response containing "Seat reserved"
+  app.use((req, res, next) => {
+    if (req.method === "POST" && /workshop/i.test(req.path)) {
+      const origJson = res.json.bind(res);
+      res.json = function (payload) {
+        try {
+          if (payload && typeof payload.message === "string" && /seat\s*reserved/i.test(payload.message)) {
+            const ws = payload.workshop || {};
+            const body = req.body || {};
+            const decoded = decodeUserFromReq(req);
+
+            const finishWorkshopNotify = (learner) => {
+              if (!learner.email) {
+                console.warn("[WorkshopHook] Could not resolve learner email for reservation:", { body, decoded });
+                return;
+              }
+              db.run(
+                "INSERT INTO workshop_registrations (workshop_id, user_id, name, email, phone) VALUES (?, ?, ?, ?, ?)",
+                [ws.id || null, (decoded && decoded.id) || null, learner.name, learner.email, learner.phone]
+              );
+              sendArtisanEmail({
+                to: learner.email,
+                subject: `Workshop Registration Confirmed: ${ws.title || "Live Workshop"} — Artisan Hub`,
+                html: `
+                  <div style="font-family:Arial,sans-serif;line-height:1.6;color:#1c1917;">
+                    <h2>Registration Successful!</h2>
+                    <p>Hi ${learner.name},</p>
+                    <p>Your registration for <strong>${ws.title || "Artisan Hub Live Workshop"}</strong> (${ws.date || ""} ${ws.time || ""}) is successful.</p>
+                    <p><strong>Important:</strong> The Zoom link will be available on the website in the <strong>Live Workshops</strong> column <strong>2 hours before the workshop begins</strong>.</p>
+                    <p style="font-size:13px;color:#57534e;">For any queries contact - artisanhubcrew@gmail.com</p>
+                  </div>`
+              }).catch(err => console.error("[WorkshopHook] Email error:", err));
+            };
+
+            const directEmail = body.email || body.studentEmail || body.learnerEmail || (decoded && decoded.email) || "";
+            const directName = body.name || body.studentName || body.learnerName || (decoded && decoded.name) || "Learner";
+            const directPhone = body.phone || body.mobile || "";
+
+            if (directEmail) {
+              finishWorkshopNotify({ name: directName, email: directEmail, phone: directPhone });
+            } else if (decoded && decoded.id) {
+              db.get("SELECT name, email, phone FROM users WHERE id = ?", [decoded.id], (err, row) => {
+                finishWorkshopNotify({
+                  name: directName !== "Learner" ? directName : ((row && row.name) || "Learner"),
+                  email: (row && row.email) || "",
+                  phone: directPhone || (row && row.phone) || ""
+                });
+              });
+            }
+          }
+        } catch (hookErr) {
+          console.error("[WorkshopHook] Error:", hookErr);
+        }
+        return origJson(payload);
+      };
+    }
+    next();
+  });
 
   function buildInvoiceHtml(order) {
     const itemsList = Array.isArray(order.items) ? order.items : [];
@@ -112,9 +172,12 @@ function initArtisanUpgrades(app, db) {
   app.post("/api/notify/order-confirmed", async (req, res) => {
     try {
       const order = req.body || {};
-      const invoiceHtml = buildInvoiceHtml(order);
-      await sendArtisanEmail({
-        to: order.customerEmail,
+      const user = decodeUserFromReq(req);
+      const targetEmail = order.customerEmail || (user && user.email) || "";
+      const targetName = order.customerName || (user && user.name) || "Customer";
+      const invoiceHtml = buildInvoiceHtml({ ...order, customerEmail: targetEmail, customerName: targetName });
+      const result = await sendArtisanEmail({
+        to: targetEmail,
         subject: `Order Confirmed (#${order.id}) — Artisan Hub`,
         html: `
           <div style="font-family:Arial,sans-serif;line-height:1.6;color:#1c1917;">
@@ -126,35 +189,16 @@ function initArtisanUpgrades(app, db) {
         attachmentName: `ArtisanHub-Invoice-${order.id}.html`,
         attachmentContent: invoiceHtml
       });
-      res.json({ ok: true });
+      res.json(result);
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
   });
 
-  app.post("/api/notify/workshop-registered", async (req, res) => {
-    try {
-      const { workshopId, workshopTitle, workshopDate, workshopTime, name, email, phone } = req.body || {};
-      db.run(
-        "INSERT INTO workshop_registrations (workshop_id, name, email, phone) VALUES (?, ?, ?, ?)",
-        [workshopId || null, name || "", email || "", phone || ""]
-      );
-      await sendArtisanEmail({
-        to: email,
-        subject: `Workshop Registration Confirmed: ${workshopTitle || "Live Workshop"} — Artisan Hub`,
-        html: `
-          <div style="font-family:Arial,sans-serif;line-height:1.6;color:#1c1917;">
-            <h2>Registration Successful!</h2>
-            <p>Hi ${name || "Learner"},</p>
-            <p>Your registration for <strong>${workshopTitle || "Artisan Hub Live Workshop"}</strong> (${workshopDate || ""} ${workshopTime || ""}) is successful.</p>
-            <p><strong>Important:</strong> The Zoom link will be available on the website in the <strong>Live Workshops</strong> column <strong>2 hours before the workshop begins</strong>.</p>
-            <p style="font-size:13px;color:#57534e;">For any queries contact - artisanhubcrew@gmail.com</p>
-          </div>`
-      });
-      res.json({ ok: true });
-    } catch (err) {
-      res.status(500).json({ error: err.message });
-    }
+  app.get("/api/workshops/zoom-links", (req, res) => {
+    db.all("SELECT id, title, date, time, zoom_link FROM workshops WHERE zoom_link IS NOT NULL AND zoom_link != ''", [], (err, rows) => {
+      res.json({ workshops: rows || [] });
+    });
   });
 
   app.post("/api/seller/workshops/:id/zoom", requireSellerAuth, (req, res) => {
