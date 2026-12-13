@@ -1,12 +1,6 @@
-const express = require("express");
 const jwt = require("jsonwebtoken");
 
 function initArtisanUpgrades(app, db) {
-  app.use(express.json());
-
-  // Track recent confirmation emails so every registration gets 1 email (never 0, never duplicate)
-  const sentConfirmationKeys = new Set();
-
   db.run(`CREATE TABLE IF NOT EXISTS workshop_zoom_links (
     workshop_id INTEGER PRIMARY KEY,
     zoom_link TEXT DEFAULT '',
@@ -97,84 +91,54 @@ function initArtisanUpgrades(app, db) {
     };
   }
 
-  function extractLearnerInfo(body, payload, decoded, sessionUser) {
-    const b = body || {};
-    const p = payload || {};
-    const reg = p.registration || p.booking || p.user || {};
-    const u = decoded || sessionUser || {};
-
-    const combinedFirstLast = [b.firstName || b.first_name, b.lastName || b.last_name]
-      .filter(Boolean).join(" ").trim();
-
-    const nameCandidates = [
-      b.name, b.fullName, b.full_name, b.learnerName, b.learner_name,
-      b.studentName, b.student_name, b.participantName, b.participant_name,
-      b.attendeeName, b.attendee_name, b.customerName, b.customer_name,
-      b.userName, b.user_name, b.username, combinedFirstLast,
-      reg.name, reg.fullName, reg.full_name, reg.username,
-      u.name, u.fullName, u.full_name, u.username
-    ];
-    const cleanName = nameCandidates.find(v => typeof v === "string" && v.trim() && v.trim().toLowerCase() !== "learner") || "";
-
-    const emailCandidates = [
-      b.email, b.learnerEmail, b.learner_email, b.studentEmail, b.student_email,
-      b.participantEmail, b.attendeeEmail, b.customerEmail, b.userEmail, b.user_email,
-      reg.email, u.email
-    ];
-    const cleanEmail = (emailCandidates.find(v => typeof v === "string" && v.includes("@")) || "").trim();
-
-    return { name: cleanName.trim(), email: cleanEmail };
-  }
-
   async function sendArtisanEmail({ to, subject, html, attachmentName, attachmentContent }) {
     if (!to) return { ok: false, reason: "missing_recipient" };
     const senderEmail = process.env.SMTP_USER || "artisanhubcrew@gmail.com";
     const senderName = "Artisan Hub";
 
-    if (process.env.BREVO_API_KEY) {
-      const payload = {
-        sender: { name: senderName, email: senderEmail },
-        to: [{ email: to }],
-        subject,
-        htmlContent: html
-      };
-      if (attachmentName && attachmentContent) {
-        payload.attachment = [{
-          name: attachmentName,
-          content: Buffer.from(attachmentContent, "utf8").toString("base64")
-        }];
-      }
-      const res = await fetch("https://api.brevo.com/v3/smtp/email", {
-        method: "POST",
-        headers: {
-          "accept": "application/json",
-          "api-key": process.env.BREVO_API_KEY,
-          "content-type": "application/json"
-        },
-        body: JSON.stringify(payload)
-      });
-      if (!res.ok) {
-        const respText = await res.text();
-        console.error("[ArtisanEmail] Brevo API FAILED:", res.status, respText);
-        return { ok: false, status: res.status, error: respText };
-      }
-      console.log("[ArtisanEmail] Sent successfully to:", to, "Subject:", subject);
-      return { ok: true };
+    if (!process.env.BREVO_API_KEY) {
+      console.error("[ArtisanEmail] BREVO_API_KEY is missing in environment!");
+      return { ok: false, reason: "missing_brevo_key" };
     }
-    console.error("[ArtisanEmail] BREVO_API_KEY is missing in environment!");
-    return { ok: false, reason: "missing_brevo_key" };
+
+    const payload = {
+      sender: { name: senderName, email: senderEmail },
+      to: [{ email: to }],
+      subject,
+      htmlContent: html
+    };
+    if (attachmentName && attachmentContent) {
+      payload.attachment = [{
+        name: attachmentName,
+        content: Buffer.from(attachmentContent, "utf8").toString("base64")
+      }];
+    }
+
+    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "accept": "application/json",
+        "api-key": process.env.BREVO_API_KEY,
+        "content-type": "application/json"
+      },
+      body: JSON.stringify(payload)
+    });
+
+    if (!res.ok) {
+      const respText = await res.text();
+      console.error("[ArtisanEmail] Brevo API FAILED:", res.status, respText);
+      return { ok: false, status: res.status, error: respText };
+    }
+    console.log("[ArtisanEmail] Sent successfully to:", to, "| Subject:", subject);
+    return { ok: true };
   }
 
-  app.locals.sendWorkshopConfirmation = triggerWorkshopConfirmationEmail;
   function triggerWorkshopConfirmationEmail({ workshopId, name, email, workshopObj }) {
     const cleanEmail = (email || "").trim();
-    if (!cleanEmail || !cleanEmail.includes("@")) return;
-
-    const dedupeKey = `${cleanEmail.toLowerCase()}|${workshopId || "any"}`;
-    if (sentConfirmationKeys.has(dedupeKey)) return;
-    sentConfirmationKeys.add(dedupeKey);
-    // Allow re-booking after 2 minutes if needed
-    setTimeout(() => sentConfirmationKeys.delete(dedupeKey), 120000);
+    if (!cleanEmail || !cleanEmail.includes("@")) {
+      console.warn("[WorkshopConfirmEmail] Skipped — invalid email:", email);
+      return Promise.resolve({ ok: false, reason: "invalid_email" });
+    }
 
     const finalName = (name && name.trim()) ? name.trim() : "";
 
@@ -184,9 +148,9 @@ function initArtisanUpgrades(app, db) {
       const timeStr = (ws && (ws.time || ws.schedule_time)) || "";
       const schedulePart = (dateStr || timeStr) ? ` (${[dateStr, timeStr].filter(Boolean).join(" ")})` : "";
 
-      sendArtisanEmail({
+      return sendArtisanEmail({
         to: cleanEmail,
-        subject: `Workshop Registration Confirmed: ${title} â€” Artisan Hub`,
+        subject: `Workshop Registration Confirmed: ${title} — Artisan Hub`,
         html: `
           <div style="font-family:Arial,sans-serif;line-height:1.6;color:#1c1917;">
             <h2>Registration Successful!</h2>
@@ -195,21 +159,24 @@ function initArtisanUpgrades(app, db) {
             <p><strong>Important:</strong> The Zoom link will be available on the website in the <strong>Live Workshops</strong> column <strong>2 hours before the workshop begins</strong>.</p>
             <p style="font-size:13px;color:#57534e;">For any queries contact - artisanhubcrew@gmail.com</p>
           </div>`
-      }).catch(err => console.error("[WorkshopConfirmEmail] Error:", err));
+      });
     };
 
     if (workshopObj && workshopObj.title) {
-      dispatchWithWorkshop(workshopObj);
-    } else if (workshopId) {
-      db.get("SELECT * FROM workshops WHERE id = ?", [workshopId], (err, row) => {
-        dispatchWithWorkshop(row || null);
-      });
-    } else {
-      db.get("SELECT * FROM workshops ORDER BY id DESC LIMIT 1", [], (err, row) => {
-        dispatchWithWorkshop(row || null);
-      });
+      return dispatchWithWorkshop(workshopObj);
     }
+    return new Promise((resolve) => {
+      const query = workshopId
+        ? "SELECT * FROM workshops WHERE id = ?"
+        : "SELECT * FROM workshops ORDER BY id DESC LIMIT 1";
+      const params = workshopId ? [workshopId] : [];
+      db.get(query, params, (err, row) => {
+        dispatchWithWorkshop(row || null).then(resolve).catch(() => resolve({ ok: false }));
+      });
+    });
   }
+
+  app.locals.sendWorkshopConfirmation = triggerWorkshopConfirmationEmail;
 
   function saveWorkshopRegistration({ workshopId, userId, name, email }) {
     const cleanEmail = (email || "").trim();
@@ -239,7 +206,7 @@ function initArtisanUpgrades(app, db) {
     });
   }
 
-  app.post("/api/workshops/record-registration", (req, res) => {
+  app.post("/api/workshops/record-registration", async (req, res) => {
     const body = req.body || {};
     const decoded = decodeUserFromReq(req);
     const workshopId = body.workshopId || body.workshop_id || null;
@@ -255,16 +222,11 @@ function initArtisanUpgrades(app, db) {
       email
     });
 
-    if (email) {
-      triggerWorkshopConfirmationEmail({
-        workshopId,
-        name,
-        email,
-        workshopObj: null
-      });
-    }
+    const emailResult = email
+      ? await triggerWorkshopConfirmationEmail({ workshopId, name, email, workshopObj: null })
+      : { ok: false };
 
-    res.json({ ok: true });
+    res.json({ ok: true, emailSent: emailResult.ok });
   });
 
   // Cascade delete workshop registrations and zoom links when a workshop is removed
@@ -283,68 +245,6 @@ function initArtisanUpgrades(app, db) {
     next();
   });
 
-  app.use((req, res, next) => {
-    if (req.method === "POST" && /workshop/i.test(req.path) && !req.path.includes("record-registration")) {
-      const origJson = res.json.bind(res);
-      res.json = function (payload) {
-        try {
-          if (payload && typeof payload.message === "string" && /seat\s*reserved/i.test(payload.message)) {
-            const ws = payload.workshop || {};
-            const body = req.body || {};
-            const decoded = decodeUserFromReq(req);
-            const sessionUser = req.session && req.session.user;
-            const pathWorkshopId = (req.path.match(/workshops?\/(\d+)/i) || [])[1];
-            const finalWorkshopId = ws.id || body.workshopId || body.workshop_id || pathWorkshopId || null;
-            const extracted = extractLearnerInfo(body, payload, decoded, sessionUser);
-
-            const finishWorkshopNotify = (learner) => {
-              if (!learner.email) return;
-              const finalName = (learner.name && learner.name.trim()) ? learner.name.trim() : "";
-
-              saveWorkshopRegistration({
-                workshopId: finalWorkshopId,
-                userId: (decoded && decoded.id) || null,
-                name: finalName,
-                email: learner.email
-              });
-
-              triggerWorkshopConfirmationEmail({
-                workshopId: finalWorkshopId,
-                name: finalName,
-                email: learner.email,
-                workshopObj: ws
-              });
-            };
-
-            if (extracted.email && extracted.name) {
-              finishWorkshopNotify(extracted);
-            } else if (decoded && decoded.id) {
-              db.get("SELECT * FROM users WHERE id = ?", [decoded.id], (err, row) => {
-                const normUser = normalizeRegistrationRow(row);
-                finishWorkshopNotify({
-                  name: extracted.name || normUser.name,
-                  email: extracted.email || (row && row.email) || ""
-                });
-              });
-            } else if (extracted.email) {
-              db.get("SELECT * FROM users WHERE LOWER(email) = LOWER(?)", [extracted.email], (err, row) => {
-                const normUser = normalizeRegistrationRow(row);
-                finishWorkshopNotify({
-                  name: extracted.name || normUser.name,
-                  email: extracted.email
-                });
-              });
-            }
-          }
-        } catch (hookErr) {
-          console.error("[WorkshopHook] Error:", hookErr);
-        }
-        return origJson(payload);
-      };
-    }
-    next();
-  });
-
   function buildInvoiceHtml(order) {
     const itemsList = Array.isArray(order.items) ? order.items : [];
     const rows = itemsList.map(i => `
@@ -357,7 +257,7 @@ function initArtisanUpgrades(app, db) {
     return `<!DOCTYPE html>
 <html><head><meta charset="UTF-8"><title>Invoice #${order.id}</title></head>
 <body style="font-family:Arial,sans-serif;max-width:650px;margin:24px auto;padding:24px;border:1px solid #e5e7eb;color:#1c1917;">
-  <h2 style="margin:0 0 4px;">Artisan Hub â€” Tax & Order Invoice</h2>
+  <h2 style="margin:0 0 4px;">Artisan Hub — Tax & Order Invoice</h2>
   <p style="margin:0 0 16px;color:#57534e;">Order ID: <strong>#${order.id}</strong> | Date: ${new Date().toLocaleDateString("en-IN")}</p>
   <p><strong>Customer:</strong> ${order.customerName || "Valued Customer"} (${order.customerEmail || ""})</p>
   <table style="width:100%;border-collapse:collapse;margin:16px 0;">
@@ -370,7 +270,7 @@ function initArtisanUpgrades(app, db) {
     </thead>
     <tbody>${rows}</tbody>
   </table>
-  <p><strong>Gift Wrap:</strong> ${order.giftWrap ? "Add Gift Wrap â€” FREE (&#8377;0)" : "No"}</p>
+  <p><strong>Gift Wrap:</strong> ${order.giftWrap ? "Add Gift Wrap — FREE (&#8377;0)" : "No"}</p>
   <h3>Total Paid: &#8377;${Number(order.total || 0).toFixed(2)}</h3>
   <p style="margin-top:24px;font-size:13px;color:#57534e;">For any queries contact - artisanhubcrew@gmail.com</p>
 </body></html>`;
@@ -385,12 +285,12 @@ function initArtisanUpgrades(app, db) {
       const invoiceHtml = buildInvoiceHtml({ ...order, customerEmail: targetEmail, customerName: targetName });
       const result = await sendArtisanEmail({
         to: targetEmail,
-        subject: `Order Confirmed (#${order.id}) â€” Artisan Hub`,
+        subject: `Order Confirmed (#${order.id}) — Artisan Hub`,
         html: `
           <div style="font-family:Arial,sans-serif;line-height:1.6;color:#1c1917;">
             <h2>Thank you for your time. Thank you for shopping with Artisan Hub.</h2>
             <p>Your order <strong>#${order.id}</strong> is confirmed. Please download the invoice below.</p>
-            <p><strong>Total Paid:</strong> &#8377;${Number(order.total || 0).toFixed(2)} | <strong>Gift Wrap:</strong> ${order.giftWrap ? "Add Gift Wrap â€” FREE (&#8377;0)" : "No"}</p>
+            <p><strong>Total Paid:</strong> &#8377;${Number(order.total || 0).toFixed(2)} | <strong>Gift Wrap:</strong> ${order.giftWrap ? "Add Gift Wrap — FREE (&#8377;0)" : "No"}</p>
             <p style="font-size:13px;color:#57534e;">For any queries contact - artisanhubcrew@gmail.com</p>
           </div>`,
         attachmentName: `ArtisanHub-Invoice-${order.id}.html`,
@@ -453,7 +353,7 @@ function initArtisanUpgrades(app, db) {
                 for (const learner of learners) {
                   await sendArtisanEmail({
                     to: learner.email,
-                    subject: `Live Workshop Zoom Link Available: ${workshop.title} â€” Artisan Hub`,
+                    subject: `Live Workshop Zoom Link Available: ${workshop.title} — Artisan Hub`,
                     html: `
                       <div style="font-family:Arial,sans-serif;line-height:1.6;color:#1c1917;">
                         <h2>Your Live Workshop Starts Soon!</h2>
