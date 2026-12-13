@@ -4,6 +4,9 @@ const jwt = require("jsonwebtoken");
 function initArtisanUpgrades(app, db) {
   app.use(express.json());
 
+  // Track recent confirmation emails so every registration gets 1 email (never 0, never duplicate)
+  const sentConfirmationKeys = new Set();
+
   db.run(`CREATE TABLE IF NOT EXISTS workshop_zoom_links (
     workshop_id INTEGER PRIMARY KEY,
     zoom_link TEXT DEFAULT '',
@@ -155,9 +158,56 @@ function initArtisanUpgrades(app, db) {
         console.error("[ArtisanEmail] Brevo API FAILED:", res.status, respText);
         return { ok: false, status: res.status, error: respText };
       }
+      console.log("[ArtisanEmail] Sent successfully to:", to, "Subject:", subject);
       return { ok: true };
     }
+    console.error("[ArtisanEmail] BREVO_API_KEY is missing in environment!");
     return { ok: false, reason: "missing_brevo_key" };
+  }
+
+  function triggerWorkshopConfirmationEmail({ workshopId, name, email, workshopObj }) {
+    const cleanEmail = (email || "").trim();
+    if (!cleanEmail || !cleanEmail.includes("@")) return;
+
+    const dedupeKey = `${cleanEmail.toLowerCase()}|${workshopId || "any"}`;
+    if (sentConfirmationKeys.has(dedupeKey)) return;
+    sentConfirmationKeys.add(dedupeKey);
+    // Allow re-booking after 2 minutes if needed
+    setTimeout(() => sentConfirmationKeys.delete(dedupeKey), 120000);
+
+    const finalName = (name && name.trim()) ? name.trim() : "";
+
+    const dispatchWithWorkshop = (ws) => {
+      const title = (ws && ws.title) || "Artisan Hub Live Workshop";
+      const dateStr = (ws && (ws.date || ws.schedule_date)) || "";
+      const timeStr = (ws && (ws.time || ws.schedule_time)) || "";
+      const schedulePart = (dateStr || timeStr) ? ` (${[dateStr, timeStr].filter(Boolean).join(" ")})` : "";
+
+      sendArtisanEmail({
+        to: cleanEmail,
+        subject: `Workshop Registration Confirmed: ${title} — Artisan Hub`,
+        html: `
+          <div style="font-family:Arial,sans-serif;line-height:1.6;color:#1c1917;">
+            <h2>Registration Successful!</h2>
+            <p>Hi ${finalName || "there"},</p>
+            <p>Your registration for <strong>${title}</strong>${schedulePart} is successful.</p>
+            <p><strong>Important:</strong> The Zoom link will be available on the website in the <strong>Live Workshops</strong> column <strong>2 hours before the workshop begins</strong>.</p>
+            <p style="font-size:13px;color:#57534e;">For any queries contact - artisanhubcrew@gmail.com</p>
+          </div>`
+      }).catch(err => console.error("[WorkshopConfirmEmail] Error:", err));
+    };
+
+    if (workshopObj && workshopObj.title) {
+      dispatchWithWorkshop(workshopObj);
+    } else if (workshopId) {
+      db.get("SELECT * FROM workshops WHERE id = ?", [workshopId], (err, row) => {
+        dispatchWithWorkshop(row || null);
+      });
+    } else {
+      db.get("SELECT * FROM workshops ORDER BY id DESC LIMIT 1", [], (err, row) => {
+        dispatchWithWorkshop(row || null);
+      });
+    }
   }
 
   function saveWorkshopRegistration({ workshopId, userId, name, email }) {
@@ -204,6 +254,15 @@ function initArtisanUpgrades(app, db) {
       email
     });
 
+    if (email) {
+      triggerWorkshopConfirmationEmail({
+        workshopId,
+        name,
+        email,
+        workshopObj: null
+      });
+    }
+
     res.json({ ok: true });
   });
 
@@ -248,18 +307,12 @@ function initArtisanUpgrades(app, db) {
                 email: learner.email
               });
 
-              sendArtisanEmail({
-                to: learner.email,
-                subject: `Workshop Registration Confirmed: ${ws.title || "Live Workshop"} — Artisan Hub`,
-                html: `
-                  <div style="font-family:Arial,sans-serif;line-height:1.6;color:#1c1917;">
-                    <h2>Registration Successful!</h2>
-                    <p>Hi ${finalName || "there"},</p>
-                    <p>Your registration for <strong>${ws.title || "Artisan Hub Live Workshop"}</strong> (${ws.date || ""} ${ws.time || ""}) is successful.</p>
-                    <p><strong>Important:</strong> The Zoom link will be available on the website in the <strong>Live Workshops</strong> column <strong>2 hours before the workshop begins</strong>.</p>
-                    <p style="font-size:13px;color:#57534e;">For any queries contact - artisanhubcrew@gmail.com</p>
-                  </div>`
-              }).catch(err => console.error("[WorkshopHook] Email error:", err));
+              triggerWorkshopConfirmationEmail({
+                workshopId: finalWorkshopId,
+                name: finalName,
+                email: learner.email,
+                workshopObj: ws
+              });
             };
 
             if (extracted.email && extracted.name) {
@@ -432,7 +485,6 @@ function initArtisanUpgrades(app, db) {
           const wsTitleMap = new Map();
           activeWorkshops.forEach(w => wsTitleMap.set(String(w.id), w.title || ""));
 
-          // Purge orphaned registrations and zoom links whose workshop no longer exists
           if (activeWorkshops.length === 0) {
             db.run("DELETE FROM workshop_registrations", () => {});
             db.run("DELETE FROM workshop_zoom_links", () => {});
@@ -455,7 +507,6 @@ function initArtisanUpgrades(app, db) {
             const regList = [];
 
             for (const r of (registrations || [])) {
-              // Skip registrations belonging to deleted workshops
               if (r.workshop_id != null && !wsTitleMap.has(String(r.workshop_id))) continue;
               const norm = normalizeRegistrationRow(r, wsTitleMap.get(String(r.workshop_id)));
               if (!norm.name && !norm.email) continue;
