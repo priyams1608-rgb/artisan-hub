@@ -1,4 +1,33 @@
 (function () {
+  function getAllTokens() {
+    const tokens = [];
+    [localStorage, sessionStorage].forEach(store => {
+      try {
+        for (let i = 0; i < store.length; i++) {
+          const k = store.key(i);
+          const val = store.getItem(k);
+          if (val && typeof val === "string" && val.split(".").length === 3) {
+            tokens.push({ key: k, token: val });
+          }
+        }
+      } catch (_) {}
+    });
+    return tokens;
+  }
+
+  function getBestAuthToken() {
+    const all = getAllTokens();
+    const sellerMatch = all.find(t => /seller|admin/i.test(t.key));
+    if (sellerMatch) return sellerMatch.token;
+    for (const item of all) {
+      try {
+        const payload = JSON.parse(atob(item.token.split(".")[1]));
+        if (payload.role === "seller" || payload.role === "admin" || payload.isSeller) return item.token;
+      } catch (_) {}
+    }
+    return all.length ? all[0].token : "";
+  }
+
   const origFetch = window.fetch;
   window.fetch = async function (...args) {
     const response = await origFetch.apply(this, args);
@@ -7,39 +36,25 @@
       const opts = args[1] || {};
       const method = (opts.method || "GET").toUpperCase();
 
-      if (method === "POST" && response.ok) {
+      if (method === "POST" && response.ok && !url.includes("/api/notify/")) {
         const clone = response.clone();
         const data = await clone.json().catch(() => ({}));
         const body = opts.body && typeof opts.body === "string" ? JSON.parse(opts.body) : {};
+        const token = getBestAuthToken();
+        const headers = { "Content-Type": "application/json" };
+        if (token) headers.Authorization = "Bearer " + token;
 
         if (url.includes("/api/orders")) {
           origFetch("/api/notify/order-confirmed", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers,
             body: JSON.stringify({
               id: data.orderId || data.id || Date.now(),
-              customerName: body.customerName || body.name || body.buyer_name || "Customer",
+              customerName: body.customerName || body.name || body.buyer_name || "",
               customerEmail: body.customerEmail || body.email || body.buyer_email || "",
               items: body.items || [],
               giftWrap: !!body.giftWrap,
               total: body.total || body.amount || 0
-            })
-          }).catch(() => {});
-        }
-
-        if (url.includes("/workshops") && url.includes("/register")) {
-          const wId = (url.match(/workshops\/(\d+)/) || [])[1];
-          origFetch("/api/notify/workshop-registered", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              workshopId: wId,
-              workshopTitle: body.workshopTitle || data.title || "Artisan Hub Live Workshop",
-              workshopDate: body.workshopDate || data.date || "",
-              workshopTime: body.workshopTime || data.time || "",
-              name: body.name || body.studentName || "",
-              email: body.email || body.studentEmail || "",
-              phone: body.phone || ""
             })
           }).catch(() => {});
         }
@@ -48,44 +63,34 @@
     return response;
   };
 
-  function getSellerToken() {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      const val = localStorage.getItem(k);
-      if (val && val.split(".").length === 3 && (k.toLowerCase().includes("seller") || k.toLowerCase().includes("token") || k.toLowerCase().includes("auth"))) {
-        try {
-          const payload = JSON.parse(atob(val.split(".")[1]));
-          if (!payload.role || payload.role === "seller") return val;
-        } catch (_) {}
+  function findVisibleSellerDashboard() {
+    // Check any visible modal or container with "seller" in its ID/class or logged-in seller controls
+    const byIdOrClass = Array.from(document.querySelectorAll("[id*='seller' i], [class*='seller' i]"));
+    for (const el of byIdOrClass) {
+      if (el.offsetParent === null) continue;
+      if (el.id === "openSellerLoginFooterBtn" || el.id === "artisan-seller-tracking-panel") continue;
+      if (el.closest("#artisan-seller-tracking-panel")) continue;
+      const text = el.textContent || "";
+      // Must have inputs/buttons of the logged-in Seller Dashboard (e.g., workshop/video management), not just the login screen
+      const hasDashboardControls = /workshop|video|upload|schedule|dashboard|logout/i.test(text) && el.querySelectorAll("input, button").length >= 3;
+      const isJustLoginForm = /seller\s*login/i.test(text) && !/workshop|video|upload|schedule/i.test(text);
+      if (hasDashboardControls && !isJustLoginForm) {
+        const innerBody = el.querySelector(".modal-body, .modal-content") || el;
+        return innerBody;
       }
     }
     return null;
   }
 
-  function findSellerDashboardContainer() {
-    const byId = document.querySelector("#sellerDashboard, #seller-dashboard, #sellerSection, #seller-section, #sellerPanel, [data-seller-dashboard]");
-    if (byId) return byId;
-
-    const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4"));
-    const dashHeading = headings.find(h => /seller\s*dashboard|studio\s*seller|manage\s*workshops|schedule\s*workshop/i.test(h.textContent || ""));
-    if (dashHeading) {
-      return dashHeading.closest("section, .modal-content, .dashboard, div") || dashHeading.parentElement;
-    }
-    return null;
-  }
+  let cachedData = null;
+  let isFetching = false;
 
   async function syncSellerTrackingPanel() {
-    const token = getSellerToken();
+    const dashboard = findVisibleSellerDashboard();
     const existingPanel = document.getElementById("artisan-seller-tracking-panel");
 
-    if (!token) {
+    if (!dashboard) {
       if (existingPanel) existingPanel.remove();
-      return;
-    }
-
-    const dashboard = findSellerDashboardContainer();
-    if (!dashboard || dashboard.offsetParent === null) {
-      if (existingPanel) existingPanel.style.display = "none";
       return;
     }
 
@@ -94,26 +99,50 @@
       if (panel) panel.remove();
       panel = document.createElement("div");
       panel.id = "artisan-seller-tracking-panel";
-      panel.style.cssText = "margin-top:24px;padding:20px;background:#fafaf9;border:1px solid #e7e5e4;border-radius:12px;";
+      panel.style.cssText = "margin-top:24px;padding:20px;background:#fafaf9;border:2px solid #9a3412;border-radius:12px;color:#1c1917;position:relative;z-index:10;";
       dashboard.appendChild(panel);
     }
     panel.style.display = "block";
 
-    const res = await origFetch("/api/seller/tracking-sheets", {
-      headers: { Authorization: "Bearer " + token }
-    });
-    if (!res.ok) {
-      panel.remove();
-      return;
-    }
-    const { orders, registrations, workshops } = await res.json();
+    if (!cachedData && !isFetching) {
+      isFetching = true;
+      panel.innerHTML = `<p style="margin:0;font-weight:600;">Loading Seller Workshop Zoom Manager & Tracking Sheets...</p>`;
+      const tokens = getAllTokens();
+      let loaded = null;
 
+      for (const item of tokens) {
+        try {
+          const res = await origFetch("/api/seller/tracking-sheets", {
+            headers: { Authorization: "Bearer " + item.token }
+          });
+          if (res.ok) {
+            loaded = await res.json();
+            window.__artisanSellerJwt = item.token;
+            break;
+          }
+        } catch (_) {}
+      }
+
+      isFetching = false;
+      if (loaded) {
+        cachedData = loaded;
+        renderSellerPanel(panel, cachedData);
+      } else {
+        panel.innerHTML = `<p style="margin:0;color:#b91c1c;">Seller session token not found. Please log out of Seller Login and sign in again with your Seller ID.</p>`;
+      }
+    }
+  }
+
+  function renderSellerPanel(panel, { orders, registrations, workshops }) {
     panel.innerHTML = `
-      <h3 style="margin-top:0;">Live Workshops — Post Zoom Link (2 Hours Before Start)</h3>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
+        <h3 style="margin:0;color:#7c2d12;">Live Workshops — Post Zoom Link (2 Hours Before Start)</h3>
+        <button id="refresh-seller-sheets-btn" type="button" style="padding:6px 12px;background:#e7e5e4;border:none;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600;">Refresh Data</button>
+      </div>
       <div style="overflow-x:auto;margin-bottom:24px;">
         <table style="width:100%;border-collapse:collapse;font-size:14px;background:#fff;">
           <thead><tr style="background:#f5f5f4;text-align:left;">
-            <th style="padding:8px;">Workshop</th><th style="padding:8px;">Schedule</th><th style="padding:8px;">Zoom Link</th><th style="padding:8px;">Action</th>
+            <th style="padding:8px;">Workshop</th><th style="padding:8px;">Schedule</th><th style="padding:8px;">Zoom Meeting Link</th><th style="padding:8px;">Action</th>
           </tr></thead>
           <tbody>
             ${workshops.map(w => `
@@ -121,17 +150,17 @@
                 <td style="padding:8px;border-bottom:1px solid #eee;"><strong>${w.title || ""}</strong></td>
                 <td style="padding:8px;border-bottom:1px solid #eee;">${w.date || ""} ${w.time || ""}</td>
                 <td style="padding:8px;border-bottom:1px solid #eee;">
-                  <input id="zoom-input-${w.id}" type="url" value="${w.zoom_link || ""}" placeholder="https://zoom.us/j/..." style="width:100%;padding:6px;border:1px solid #ccc;border-radius:6px;" />
+                  <input id="zoom-input-${w.id}" type="url" value="${w.zoom_link || ""}" placeholder="Paste Zoom link here (https://zoom.us/j/...)" style="width:100%;min-width:220px;padding:7px;border:1px solid #ccc;border-radius:6px;" />
                 </td>
                 <td style="padding:8px;border-bottom:1px solid #eee;">
-                  <button onclick="window.saveWorkshopZoom(${w.id})" style="padding:6px 12px;background:#7c2d12;color:#fff;border:none;border-radius:6px;cursor:pointer;">Save & Notify</button>
+                  <button type="button" onclick="window.saveWorkshopZoom(${w.id})" style="padding:7px 14px;background:#7c2d12;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600;white-space:nowrap;">Save & Notify Learners</button>
                 </td>
-              </tr>`).join("") || `<tr><td colspan="4" style="padding:8px;">No workshops scheduled yet.</td></tr>`}
+              </tr>`).join("") || `<tr><td colspan="4" style="padding:8px;">No workshops scheduled yet. Schedule one above first, then click Refresh Data.</td></tr>`}
           </tbody>
         </table>
       </div>
 
-      <h3>Workshop Registrations Sheet (${registrations.length})</h3>
+      <h3 style="margin:0 0 8px;">Workshop Registrations Sheet (${registrations.length})</h3>
       <div style="overflow-x:auto;margin-bottom:24px;">
         <table style="width:100%;border-collapse:collapse;font-size:14px;background:#fff;">
           <thead><tr style="background:#f5f5f4;text-align:left;">
@@ -150,7 +179,7 @@
         </table>
       </div>
 
-      <h3>Customer Orders & Payments Sheet (${orders.length})</h3>
+      <h3 style="margin:0 0 8px;">Customer Orders & Payments Sheet (${orders.length})</h3>
       <div style="overflow-x:auto;">
         <table style="width:100%;border-collapse:collapse;font-size:14px;background:#fff;">
           <thead><tr style="background:#f5f5f4;text-align:left;">
@@ -169,12 +198,20 @@
         </table>
       </div>
     `;
+
+    const refreshBtn = document.getElementById("refresh-seller-sheets-btn");
+    if (refreshBtn) {
+      refreshBtn.onclick = () => {
+        cachedData = null;
+        syncSellerTrackingPanel();
+      };
+    }
   }
 
   window.saveWorkshopZoom = async function (workshopId) {
-    const token = getSellerToken();
+    const token = window.__artisanSellerJwt || getBestAuthToken();
     const input = document.getElementById(`zoom-input-${workshopId}`);
-    if (!input || !token) return;
+    if (!input) return;
     const res = await origFetch(`/api/seller/workshops/${workshopId}/zoom`, {
       method: "POST",
       headers: {
@@ -184,9 +221,48 @@
       body: JSON.stringify({ zoom_link: input.value.trim() })
     });
     const data = await res.json();
-    alert(data.ok ? `Zoom link saved and notification emailed to ${data.notified || 0} registered learner(s).` : (data.error || "Failed to save link."));
+    alert(data.ok ? `Zoom link published to the website and emailed to ${data.notified || 0} registered learner(s).` : (data.error || "Failed to save link."));
+    cachedData = null;
     syncSellerTrackingPanel();
   };
 
-  setInterval(syncSellerTrackingPanel, 1500);
+  async function renderPublicZoomLinks() {
+    try {
+      const res = await origFetch("/api/workshops/zoom-links");
+      if (!res.ok) return;
+      const { workshops } = await res.json();
+      if (!workshops || !workshops.length) return;
+
+      const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4"));
+      const liveSectionHeading = headings.find(h => /live\s*workshops/i.test(h.textContent || "") && !h.closest("#artisan-seller-tracking-panel"));
+      if (!liveSectionHeading) return;
+
+      const container = liveSectionHeading.closest("section, div") || liveSectionHeading.parentElement;
+      if (!container) return;
+
+      let banner = document.getElementById("public-workshop-zoom-banner");
+      if (!banner) {
+        banner = document.createElement("div");
+        banner.id = "public-workshop-zoom-banner";
+        banner.style.cssText = "margin:16px auto;max-width:900px;padding:16px 20px;background:#fff7ed;border:1px solid #fdba74;border-radius:10px;text-align:left;";
+        container.appendChild(banner);
+      }
+
+      banner.innerHTML = `
+        <h4 style="margin:0 0 8px;color:#9a3412;">Live Workshop Zoom Session Links</h4>
+        ${workshops.map(w => `
+          <div style="padding:8px 0;border-top:1px solid #fed7aa;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+            <div>
+              <strong>${w.title}</strong> <span style="color:#57534e;font-size:13px;">(${w.date || ""} ${w.time || ""})</span>
+            </div>
+            <a href="${w.zoom_link}" target="_blank" rel="noopener noreferrer" style="padding:6px 14px;background:#9a3412;color:#fff;text-decoration:none;border-radius:6px;font-size:13px;font-weight:600;">Join Zoom Session</a>
+          </div>
+        `).join("")}
+      `;
+    } catch (_) {}
+  }
+
+  setInterval(syncSellerTrackingPanel, 1000);
+  setInterval(renderPublicZoomLinks, 3000);
+  setTimeout(renderPublicZoomLinks, 800);
 })();

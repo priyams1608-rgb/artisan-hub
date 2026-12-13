@@ -305,7 +305,7 @@ function normalizeYouTubeEmbed(url) {
 }
 
 // ==================== AUTH ROUTES ====================
-initArtisanUpgrades(app, db);
+require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
 app.post('/api/auth/register', async (req, res) => {
   try {
     const { name, email, password, role } = req.body;
@@ -342,8 +342,7 @@ app.post('/api/auth/register', async (req, res) => {
     res.status(500).json({ error: 'Registration failed: ' + err.message });
   }
 });
-
-initArtisanUpgrades(app, db);
+require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
 app.post('/api/auth/login', async (req, res) => {
   try {
     const { email, password, expectedRole } = req.body;
@@ -379,7 +378,7 @@ app.post('/api/auth/login', async (req, res) => {
 });
 
 // ==================== ARTWORKS & SELLER STOCK ====================
-initArtisanUpgrades(app, db);
+require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
 app.get('/api/artworks', authenticateToken, async (req, res) => {
   try {
     const artworks = await dbAll('SELECT * FROM artworks ORDER BY id ASC');
@@ -388,8 +387,7 @@ app.get('/api/artworks', authenticateToken, async (req, res) => {
     res.status(500).json({ error: 'Failed to load artworks.' });
   }
 });
-
-initArtisanUpgrades(app, db);
+require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
 app.post('/api/artworks', authenticateToken, async (req, res) => {
   try {
     if (req.user.role !== 'seller') return res.status(403).json({ error: 'Seller access required.' });
@@ -426,8 +424,7 @@ app.post('/api/artworks', authenticateToken, async (req, res) => {
     res.status(500).json({ error: 'Failed to add artwork.' });
   }
 });
-
-initArtisanUpgrades(app, db);
+require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
 app.put('/api/artworks/:id/stock', authenticateToken, async (req, res) => {
   try {
     if (req.user.role !== 'seller') return res.status(403).json({ error: 'Seller access required.' });
@@ -445,7 +442,7 @@ app.put('/api/artworks/:id/stock', authenticateToken, async (req, res) => {
 });
 
 // ==================== VIDEOS (SELLER UPLOAD & DELETE ONLY) ====================
-initArtisanUpgrades(app, db);
+require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
 app.get('/api/videos', authenticateToken, async (req, res) => {
   try {
     const videos = await dbAll('SELECT * FROM videos ORDER BY id DESC');
@@ -454,8 +451,7 @@ app.get('/api/videos', authenticateToken, async (req, res) => {
     res.status(500).json({ error: 'Failed to load videos.' });
   }
 });
-
-initArtisanUpgrades(app, db);
+require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
 app.post('/api/videos', authenticateToken, async (req, res) => {
   try {
     if (req.user.role !== 'seller') return res.status(403).json({ error: 'Seller access required.' });
@@ -507,8 +503,7 @@ app.post('/api/videos', authenticateToken, async (req, res) => {
     res.status(500).json({ error: 'Failed to publish video.' });
   }
 });
-
-initArtisanUpgrades(app, db);
+require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
 app.delete('/api/videos/:id', authenticateToken, async (req, res) => {
   try {
     if (req.user.role !== 'seller') return res.status(403).json({ error: 'Seller access required.' });
@@ -537,8 +532,8 @@ function buildInvoiceEmailHtml(order, items) {
       <tr>
         <td style="padding:10px;border-bottom:1px solid #e6dfd5;">${item.title} (${item.category})</td>
         <td style="padding:10px;border-bottom:1px solid #e6dfd5;text-align:center;">${item.quantity}</td>
-        <td style="padding:10px;border-bottom:1px solid #e6dfd5;text-align:right;">Ã¢â€šÂ¹${Number(item.price).toLocaleString('en-IN')}</td>
-        <td style="padding:10px;border-bottom:1px solid #e6dfd5;text-align:right;">Ã¢â€šÂ¹${Number(item.subtotal).toLocaleString('en-IN')}</td>
+        <td style="padding:10px;border-bottom:1px solid #e6dfd5;text-align:right;">ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¹${Number(item.price).toLocaleString('en-IN')}</td>
+        <td style="padding:10px;border-bottom:1px solid #e6dfd5;text-align:right;">ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¹${Number(item.subtotal).toLocaleString('en-IN')}</td>
       </tr>`
     )
     .join('');
@@ -546,8 +541,8 @@ function buildInvoiceEmailHtml(order, items) {
   return `
   <div style="font-family:Georgia,serif;max-width:640px;margin:0 auto;background:#fcf9f4;border:1px solid #dfd3c3;border-radius:10px;overflow:hidden;color:#2c221e;">
     <div style="background:#3e2723;color:#fcf9f4;padding:24px 28px;">
-      <h1 style="margin:0;font-size:24px;">Artisan Hub Ã¢â‚¬â€ Order Confirmation & Invoice</h1>
-      <p style="margin:6px 0 0;font-size:13px;color:#e6d5c3;">Sketch Ã¢â‚¬Â¢ Crochet Ã¢â‚¬Â¢ Paint Ã¢â‚¬Â¢ Learn</p>
+      <h1 style="margin:0;font-size:24px;">Artisan Hub ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Order Confirmation & Invoice</h1>
+      <p style="margin:6px 0 0;font-size:13px;color:#e6d5c3;">Sketch ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¢ Crochet ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¢ Paint ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¢ Learn</p>
     </div>
     <div style="padding:24px 28px;">
       <p>Dear <strong>${order.customer_name}</strong>,</p>
@@ -556,8 +551,8 @@ function buildInvoiceEmailHtml(order, items) {
         <div><strong>Order ID:</strong> ${order.order_code}</div>
         <div><strong>Order Date:</strong> ${order.created_at}</div>
         <div><strong>UPI Transaction ID (UTR):</strong> ${order.transaction_id}</div>
-        <div><strong>Exact Amount Paid:</strong> Ã¢â€šÂ¹${Number(order.paid_amount).toLocaleString('en-IN')}</div>
-        <div><strong>Gift Wrap:</strong> ${order.gift_wrap ? 'Yes Ã¢â‚¬â€ Free (Ã¢â€šÂ¹0)' : 'No'}</div>
+        <div><strong>Exact Amount Paid:</strong> ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¹${Number(order.paid_amount).toLocaleString('en-IN')}</div>
+        <div><strong>Gift Wrap:</strong> ${order.gift_wrap ? 'Yes ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Free (ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¹0)' : 'No'}</div>
         ${order.gift_wrap && order.gift_note ? `<div><strong>Gift Note:</strong> "${order.gift_note}"</div>` : ''}
       </div>
       <table style="width:100%;border-collapse:collapse;font-size:13px;margin:16px 0;">
@@ -573,7 +568,7 @@ function buildInvoiceEmailHtml(order, items) {
           ${rowsHtml}
           <tr style="font-weight:bold;font-size:15px;background:#f7f1e8;">
             <td colspan="3" style="padding:12px;">Total Exact Amount Paid</td>
-            <td style="padding:12px;text-align:right;">Ã¢â€šÂ¹${Number(order.paid_amount).toLocaleString('en-IN')}</td>
+            <td style="padding:12px;text-align:right;">ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¹${Number(order.paid_amount).toLocaleString('en-IN')}</td>
           </tr>
         </tbody>
       </table>
@@ -583,8 +578,7 @@ function buildInvoiceEmailHtml(order, items) {
     </div>
   </div>`;
 }
-
-initArtisanUpgrades(app, db);
+require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
 app.post('/api/orders', authenticateToken, async (req, res) => {
   try {
     const { items, transaction_id, paid_amount, gift_wrap, gift_note } = req.body;
@@ -626,7 +620,7 @@ app.post('/api/orders', authenticateToken, async (req, res) => {
 
     const numericPaid = Number(paid_amount);
     if (Math.abs(numericPaid - calculatedTotal) > 0.01) {
-      return res.status(400).json({ error: `Exact payment mismatch. Required amount is Ã¢â€šÂ¹${calculatedTotal}.` });
+      return res.status(400).json({ error: `Exact payment mismatch. Required amount is ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¹${calculatedTotal}.` });
     }
 
     for (const item of verifiedItems) {
@@ -670,7 +664,7 @@ app.post('/api/orders', authenticateToken, async (req, res) => {
       created_at: createdAt,
     };
 
-    const emailSubject = `Artisan Hub Ã¢â‚¬â€ Order Confirmed (${orderCode}) & Official Invoice`;
+    const emailSubject = `Artisan Hub ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Order Confirmed (${orderCode}) & Official Invoice`;
     const emailHtml = buildInvoiceEmailHtml(savedOrder, verifiedItems);
     let emailStatus = 'simulated';
 
@@ -699,8 +693,7 @@ app.post('/api/orders', authenticateToken, async (req, res) => {
     res.status(500).json({ error: 'Could not complete order. Please try again.' });
   }
 });
-
-initArtisanUpgrades(app, db);
+require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
 app.get('/api/orders', authenticateToken, async (req, res) => {
   try {
     if (req.user.role !== 'seller') return res.status(403).json({ error: 'Seller access required.' });
@@ -712,7 +705,7 @@ app.get('/api/orders', authenticateToken, async (req, res) => {
 });
 
 // ==================== VIDEO Q&A CHATBOX ====================
-initArtisanUpgrades(app, db);
+require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
 app.get('/api/video-questions', authenticateToken, async (req, res) => {
   try {
     const videoId = String(req.query.video_id || '').trim();
@@ -724,8 +717,7 @@ app.get('/api/video-questions', authenticateToken, async (req, res) => {
     res.status(500).json({ error: 'Failed to load video Q&A.' });
   }
 });
-
-initArtisanUpgrades(app, db);
+require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
 app.post('/api/video-questions', authenticateToken, async (req, res) => {
   try {
     const { video_id, video_title, question_text } = req.body;
@@ -743,8 +735,7 @@ app.post('/api/video-questions', authenticateToken, async (req, res) => {
     res.status(500).json({ error: 'Failed to post question.' });
   }
 });
-
-initArtisanUpgrades(app, db);
+require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
 app.put('/api/video-questions/:id/answer', authenticateToken, async (req, res) => {
   try {
     const qId = parseInt(req.params.id, 10);
@@ -764,7 +755,7 @@ app.put('/api/video-questions/:id/answer', authenticateToken, async (req, res) =
 });
 
 // ==================== WORKSHOPS (SELLER-ONLY CREATION) ====================
-initArtisanUpgrades(app, db);
+require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
 app.get('/api/workshops', async (req, res) => {
   try {
     const workshops = await dbAll('SELECT * FROM workshops ORDER BY id DESC');
@@ -773,8 +764,7 @@ app.get('/api/workshops', async (req, res) => {
     res.status(500).json({ error: 'Failed to load workshops.' });
   }
 });
-
-initArtisanUpgrades(app, db);
+require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
 app.post('/api/workshops', authenticateToken, async (req, res) => {
   try {
     if (req.user.role !== 'seller') return res.status(403).json({ error: 'Seller access required.' });
@@ -803,8 +793,7 @@ app.post('/api/workshops', authenticateToken, async (req, res) => {
     res.status(500).json({ error: 'Could not publish workshop.' });
   }
 });
-
-initArtisanUpgrades(app, db);
+require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
 app.delete('/api/workshops/:id', authenticateToken, async (req, res) => {
   try {
     if (req.user.role !== 'seller') return res.status(403).json({ error: 'Seller access required.' });
@@ -814,8 +803,7 @@ app.delete('/api/workshops/:id', authenticateToken, async (req, res) => {
     res.status(500).json({ error: 'Could not delete workshop.' });
   }
 });
-
-initArtisanUpgrades(app, db);
+require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
 app.post('/api/workshops/:id/book', async (req, res) => {
   try {
     const workshopId = parseInt(req.params.id, 10);
@@ -845,7 +833,7 @@ app.post('/api/workshops/:id/book', async (req, res) => {
 });
 
 // ==================== CUSTOM COMMISSIONS WITH REFERENCE IMAGE ====================
-initArtisanUpgrades(app, db);
+require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
 app.post('/api/custom-requests', async (req, res) => {
   try {
     const { name, email, medium, dimensions, reference_image, notes } = req.body;
@@ -877,8 +865,7 @@ app.post('/api/custom-requests', async (req, res) => {
     res.status(500).json({ error: 'Could not submit commission request.' });
   }
 });
-
-initArtisanUpgrades(app, db);
+require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
 app.get('/api/custom-requests', authenticateToken, async (req, res) => {
   try {
     if (req.user.role !== 'seller') return res.status(403).json({ error: 'Seller access required.' });
@@ -888,8 +875,6 @@ app.get('/api/custom-requests', authenticateToken, async (req, res) => {
     res.status(500).json({ error: 'Failed to load custom commission requests.' });
   }
 });
-
-require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
 app.listen(PORT, () => {
   console.log(`Artisan Hub server running at http://localhost:${PORT}`);
 });
