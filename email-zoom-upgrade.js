@@ -1,12 +1,7 @@
 const jwt = require("jsonwebtoken");
 
 function initArtisanUpgrades(app, db) {
-  db.run(`CREATE TABLE IF NOT EXISTS workshop_zoom_links (
-    workshop_id INTEGER PRIMARY KEY,
-    zoom_link TEXT DEFAULT '',
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-  )`);
-
+  db.run("ALTER TABLE workshops ADD COLUMN zoom_link TEXT DEFAULT ''", () => {});
   db.run(`CREATE TABLE IF NOT EXISTS workshop_registrations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     workshop_id INTEGER,
@@ -50,6 +45,7 @@ function initArtisanUpgrades(app, db) {
     return res.status(401).json({ error: "Seller authentication required" });
   }
 
+  // Automatically extract Name, Email, and Timestamp from ANY SQLite row regardless of column names
   function normalizeRegistrationRow(r, workshopTitleFallback) {
     if (!r || typeof r !== "object") return { name: "", email: "", workshop_title: "", created_at: "" };
 
@@ -68,6 +64,7 @@ function initArtisanUpgrades(app, db) {
       r.attendee_name || r.user_name || r.username || r.customer_name || r.user_table_name || ""
     ).toString().trim();
 
+    // Scan any other columns on the row in case server.js used a custom column name
     for (const [k, v] of Object.entries(r)) {
       if (skipKeys.has(k) || typeof v !== "string") continue;
       const val = v.trim();
@@ -91,92 +88,71 @@ function initArtisanUpgrades(app, db) {
     };
   }
 
+  function extractLearnerInfo(body, payload, decoded, sessionUser) {
+    const b = body || {};
+    const p = payload || {};
+    const reg = p.registration || p.booking || p.user || {};
+    const u = decoded || sessionUser || {};
+
+    const combinedFirstLast = [b.firstName || b.first_name, b.lastName || b.last_name]
+      .filter(Boolean).join(" ").trim();
+
+    const nameCandidates = [
+      b.name, b.fullName, b.full_name, b.learnerName, b.learner_name,
+      b.studentName, b.student_name, b.participantName, b.participant_name,
+      b.attendeeName, b.attendee_name, b.customerName, b.customer_name,
+      b.userName, b.user_name, b.username, combinedFirstLast,
+      reg.name, reg.fullName, reg.full_name, reg.username,
+      u.name, u.fullName, u.full_name, u.username
+    ];
+    const cleanName = nameCandidates.find(v => typeof v === "string" && v.trim() && v.trim().toLowerCase() !== "learner") || "";
+
+    const emailCandidates = [
+      b.email, b.learnerEmail, b.learner_email, b.studentEmail, b.student_email,
+      b.participantEmail, b.attendeeEmail, b.customerEmail, b.userEmail, b.user_email,
+      reg.email, u.email
+    ];
+    const cleanEmail = (emailCandidates.find(v => typeof v === "string" && v.includes("@")) || "").trim();
+
+    return { name: cleanName.trim(), email: cleanEmail };
+  }
+
   async function sendArtisanEmail({ to, subject, html, attachmentName, attachmentContent }) {
     if (!to) return { ok: false, reason: "missing_recipient" };
     const senderEmail = process.env.SMTP_USER || "artisanhubcrew@gmail.com";
     const senderName = "Artisan Hub";
 
-    if (!process.env.BREVO_API_KEY) {
-      console.error("[ArtisanEmail] BREVO_API_KEY is missing in environment!");
-      return { ok: false, reason: "missing_brevo_key" };
-    }
-
-    const payload = {
-      sender: { name: senderName, email: senderEmail },
-      to: [{ email: to }],
-      subject,
-      htmlContent: html
-    };
-    if (attachmentName && attachmentContent) {
-      payload.attachment = [{
-        name: attachmentName,
-        content: Buffer.from(attachmentContent, "utf8").toString("base64")
-      }];
-    }
-
-    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
-      method: "POST",
-      headers: {
-        "accept": "application/json",
-        "api-key": process.env.BREVO_API_KEY,
-        "content-type": "application/json"
-      },
-      body: JSON.stringify(payload)
-    });
-
-    if (!res.ok) {
-      const respText = await res.text();
-      console.error("[ArtisanEmail] Brevo API FAILED:", res.status, respText);
-      return { ok: false, status: res.status, error: respText };
-    }
-    console.log("[ArtisanEmail] Sent successfully to:", to, "| Subject:", subject);
-    return { ok: true };
-  }
-
-  function triggerWorkshopConfirmationEmail({ workshopId, name, email, workshopObj }) {
-    const cleanEmail = (email || "").trim();
-    if (!cleanEmail || !cleanEmail.includes("@")) {
-      console.warn("[WorkshopConfirmEmail] Skipped — invalid email:", email);
-      return Promise.resolve({ ok: false, reason: "invalid_email" });
-    }
-
-    const finalName = (name && name.trim()) ? name.trim() : "";
-
-    const dispatchWithWorkshop = (ws) => {
-      const title = (ws && ws.title) || "Artisan Hub Live Workshop";
-      const dateStr = (ws && (ws.date || ws.schedule_date)) || "";
-      const timeStr = (ws && (ws.time || ws.schedule_time)) || "";
-      const schedulePart = (dateStr || timeStr) ? ` (${[dateStr, timeStr].filter(Boolean).join(" ")})` : "";
-
-      return sendArtisanEmail({
-        to: cleanEmail,
-        subject: `Workshop Registration Confirmed: ${title} — Artisan Hub`,
-        html: `
-          <div style="font-family:Arial,sans-serif;line-height:1.6;color:#1c1917;">
-            <h2>Registration Successful!</h2>
-            <p>Hi ${finalName || "there"},</p>
-            <p>Your registration for <strong>${title}</strong>${schedulePart} is successful.</p>
-            <p><strong>Important:</strong> The Zoom link will be available on the website in the <strong>Live Workshops</strong> column <strong>2 hours before the workshop begins</strong>.</p>
-            <p style="font-size:13px;color:#57534e;">For any queries contact - artisanhubcrew@gmail.com</p>
-          </div>`
+    if (process.env.BREVO_API_KEY) {
+      const payload = {
+        sender: { name: senderName, email: senderEmail },
+        to: [{ email: to }],
+        subject,
+        htmlContent: html
+      };
+      if (attachmentName && attachmentContent) {
+        payload.attachment = [{
+          name: attachmentName,
+          content: Buffer.from(attachmentContent, "utf8").toString("base64")
+        }];
+      }
+      const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+          "accept": "application/json",
+          "api-key": process.env.BREVO_API_KEY,
+          "content-type": "application/json"
+        },
+        body: JSON.stringify(payload)
       });
-    };
-
-    if (workshopObj && workshopObj.title) {
-      return dispatchWithWorkshop(workshopObj);
+      if (!res.ok) {
+        const respText = await res.text();
+        console.error("[ArtisanEmail] Brevo API FAILED:", res.status, respText);
+        return { ok: false, status: res.status, error: respText };
+      }
+      return { ok: true };
     }
-    return new Promise((resolve) => {
-      const query = workshopId
-        ? "SELECT * FROM workshops WHERE id = ?"
-        : "SELECT * FROM workshops ORDER BY id DESC LIMIT 1";
-      const params = workshopId ? [workshopId] : [];
-      db.get(query, params, (err, row) => {
-        dispatchWithWorkshop(row || null).then(resolve).catch(() => resolve({ ok: false }));
-      });
-    });
+    return { ok: false, reason: "missing_brevo_key" };
   }
-
-  app.locals.sendWorkshopConfirmation = triggerWorkshopConfirmationEmail;
 
   function saveWorkshopRegistration({ workshopId, userId, name, email }) {
     const cleanEmail = (email || "").trim();
@@ -206,7 +182,7 @@ function initArtisanUpgrades(app, db) {
     });
   }
 
-  app.post("/api/workshops/record-registration", async (req, res) => {
+  app.post("/api/workshops/record-registration", (req, res) => {
     const body = req.body || {};
     const decoded = decodeUserFromReq(req);
     const workshopId = body.workshopId || body.workshop_id || null;
@@ -222,25 +198,74 @@ function initArtisanUpgrades(app, db) {
       email
     });
 
-    const emailResult = email
-      ? await triggerWorkshopConfirmationEmail({ workshopId, name, email, workshopObj: null })
-      : { ok: false };
-
-    res.json({ ok: true, emailSent: emailResult.ok });
+    res.json({ ok: true });
   });
 
-  // Cascade delete workshop registrations and zoom links when a workshop is removed
+  // Runs BEFORE server.js workshop route so res.json is always intercepted
   app.use((req, res, next) => {
-    if (req.method === "DELETE" && /workshops?\/(\d+)/i.test(req.path)) {
-      const workshopId = (req.path.match(/workshops?\/(\d+)/i) || [])[1];
-      if (workshopId) {
-        const origJson = res.json.bind(res);
-        res.json = function (payload) {
-          db.run("DELETE FROM workshop_registrations WHERE workshop_id = ?", [workshopId], () => {});
-          db.run("DELETE FROM workshop_zoom_links WHERE workshop_id = ?", [workshopId], () => {});
-          return origJson(payload);
-        };
-      }
+    if (req.method === "POST" && /workshop/i.test(req.path) && !req.path.includes("record-registration")) {
+      const origJson = res.json.bind(res);
+      res.json = function (payload) {
+        try {
+          if (payload && typeof payload.message === "string" && /seat\s*reserved/i.test(payload.message)) {
+            const ws = payload.workshop || {};
+            const body = req.body || {};
+            const decoded = decodeUserFromReq(req);
+            const sessionUser = req.session && req.session.user;
+            const pathWorkshopId = (req.path.match(/workshops?\/(\d+)/i) || [])[1];
+            const finalWorkshopId = ws.id || body.workshopId || body.workshop_id || pathWorkshopId || null;
+            const extracted = extractLearnerInfo(body, payload, decoded, sessionUser);
+
+            const finishWorkshopNotify = (learner) => {
+              if (!learner.email) return;
+              const finalName = (learner.name && learner.name.trim()) ? learner.name.trim() : "";
+
+              saveWorkshopRegistration({
+                workshopId: finalWorkshopId,
+                userId: (decoded && decoded.id) || null,
+                name: finalName,
+                email: learner.email
+              });
+
+              sendArtisanEmail({
+                to: learner.email,
+                subject: `Workshop Registration Confirmed: ${ws.title || "Live Workshop"} — Artisan Hub`,
+                html: `
+                  <div style="font-family:Arial,sans-serif;line-height:1.6;color:#1c1917;">
+                    <h2>Registration Successful!</h2>
+                    <p>Hi ${finalName || "there"},</p>
+                    <p>Your registration for <strong>${ws.title || "Artisan Hub Live Workshop"}</strong> (${ws.date || ""} ${ws.time || ""}) is successful.</p>
+                    <p><strong>Important:</strong> The Zoom link will be available on the website in the <strong>Live Workshops</strong> column <strong>2 hours before the workshop begins</strong>.</p>
+                    <p style="font-size:13px;color:#57534e;">For any queries contact - artisanhubcrew@gmail.com</p>
+                  </div>`
+              }).catch(err => console.error("[WorkshopHook] Email error:", err));
+            };
+
+            if (extracted.email && extracted.name) {
+              finishWorkshopNotify(extracted);
+            } else if (decoded && decoded.id) {
+              db.get("SELECT * FROM users WHERE id = ?", [decoded.id], (err, row) => {
+                const normUser = normalizeRegistrationRow(row);
+                finishWorkshopNotify({
+                  name: extracted.name || normUser.name,
+                  email: extracted.email || (row && row.email) || ""
+                });
+              });
+            } else if (extracted.email) {
+              db.get("SELECT * FROM users WHERE LOWER(email) = LOWER(?)", [extracted.email], (err, row) => {
+                const normUser = normalizeRegistrationRow(row);
+                finishWorkshopNotify({
+                  name: extracted.name || normUser.name,
+                  email: extracted.email
+                });
+              });
+            }
+          }
+        } catch (hookErr) {
+          console.error("[WorkshopHook] Error:", hookErr);
+        }
+        return origJson(payload);
+      };
     }
     next();
   });
@@ -303,129 +328,77 @@ function initArtisanUpgrades(app, db) {
   });
 
   app.get("/api/workshops/zoom-links", (req, res) => {
-    db.all(
-      `SELECT w.id, w.title, w.date, w.time, z.zoom_link
-       FROM workshops w
-       INNER JOIN workshop_zoom_links z ON w.id = z.workshop_id
-       WHERE z.zoom_link IS NOT NULL AND z.zoom_link != ''`,
-      [],
-      (err, rows) => {
-        res.json({ workshops: rows || [] });
-      }
-    );
+    db.all("SELECT id, title, date, time, zoom_link FROM workshops WHERE zoom_link IS NOT NULL AND zoom_link != ''", [], (err, rows) => {
+      res.json({ workshops: rows || [] });
+    });
   });
 
   app.post("/api/seller/workshops/:id/zoom", requireSellerAccess, (req, res) => {
-    const workshopId = Number(req.params.id) || req.params.id;
-    const body = req.body || {};
-    const zoomLink = (body.zoom_link || body.zoomLink || body.link || body.url || "").trim();
+    const workshopId = req.params.id;
+    const { zoom_link } = req.body || {};
+    db.run("UPDATE workshops SET zoom_link = ? WHERE id = ?", [zoom_link || "", workshopId], function (err) {
+      if (err) return res.status(500).json({ error: err.message });
 
-    if (!zoomLink) {
-      return res.status(400).json({ error: "Please paste a valid Zoom meeting link first." });
-    }
+      db.get("SELECT * FROM workshops WHERE id = ?", [workshopId], (wErr, workshop) => {
+        if (wErr || !workshop) return res.json({ ok: true, notified: 0 });
 
-    db.run(
-      `CREATE TABLE IF NOT EXISTS workshop_zoom_links (
-        workshop_id INTEGER PRIMARY KEY,
-        zoom_link TEXT DEFAULT '',
-        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-      )`,
-      () => {
-        db.run(
-          "INSERT OR REPLACE INTO workshop_zoom_links (workshop_id, zoom_link, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)",
-          [workshopId, zoomLink],
-          function (err) {
-            if (err) return res.status(500).json({ error: err.message });
-
-            db.get("SELECT * FROM workshops WHERE id = ?", [workshopId], (wErr, workshop) => {
-              if (wErr || !workshop) return res.json({ ok: true, zoom_link: zoomLink, notified: 0 });
-
-              db.all("SELECT * FROM workshop_registrations WHERE workshop_id = ? OR workshop_id IS NULL", [workshopId], async (rErr, rows) => {
-                const seenEmails = new Set();
-                const learners = [];
-                for (const r of (rows || [])) {
-                  const norm = normalizeRegistrationRow(r);
-                  if (norm.email && !seenEmails.has(norm.email.toLowerCase())) {
-                    seenEmails.add(norm.email.toLowerCase());
-                    learners.push(norm);
-                  }
-                }
-                for (const learner of learners) {
-                  await sendArtisanEmail({
-                    to: learner.email,
-                    subject: `Live Workshop Zoom Link Available: ${workshop.title} — Artisan Hub`,
-                    html: `
-                      <div style="font-family:Arial,sans-serif;line-height:1.6;color:#1c1917;">
-                        <h2>Your Live Workshop Starts Soon!</h2>
-                        <p>Hi ${learner.name || "there"},</p>
-                        <p>The workshop <strong>${workshop.title}</strong> is scheduled on <strong>${workshop.date || workshop.schedule_date || ""}</strong> at <strong>${workshop.time || workshop.schedule_time || ""}</strong>.</p>
-                        <p>The Zoom link has now been posted and is available on the website in the <strong>Live Workshops</strong> section.</p>
-                        <p style="font-size:13px;color:#57534e;">For any queries contact - artisanhubcrew@gmail.com</p>
-                      </div>`
-                  });
-                }
-                res.json({ ok: true, zoom_link: zoomLink, notified: learners.length });
-              });
+        db.all("SELECT * FROM workshop_registrations WHERE workshop_id = ?", [workshopId], async (rErr, rows) => {
+          const seenEmails = new Set();
+          const learners = [];
+          for (const r of (rows || [])) {
+            const norm = normalizeRegistrationRow(r);
+            if (norm.email && !seenEmails.has(norm.email.toLowerCase())) {
+              seenEmails.add(norm.email.toLowerCase());
+              learners.push(norm);
+            }
+          }
+          for (const learner of learners) {
+            await sendArtisanEmail({
+              to: learner.email,
+              subject: `Live Workshop Zoom Link Available: ${workshop.title} — Artisan Hub`,
+              html: `
+                <div style="font-family:Arial,sans-serif;line-height:1.6;color:#1c1917;">
+                  <h2>Your Live Workshop Starts Soon!</h2>
+                  <p>Hi ${learner.name || "there"},</p>
+                  <p>The workshop <strong>${workshop.title}</strong> is scheduled on <strong>${workshop.date || workshop.schedule_date || ""}</strong> at <strong>${workshop.time || workshop.schedule_time || ""}</strong>.</p>
+                  <p>The Zoom link has now been posted and is available on the website in the <strong>Live Workshops</strong> section.</p>
+                  <p style="font-size:13px;color:#57534e;">For any queries contact - artisanhubcrew@gmail.com</p>
+                </div>`
             });
           }
-        );
-      }
-    );
+          res.json({ ok: true, notified: learners.length });
+        });
+      });
+    });
   });
 
   app.get("/api/seller/tracking-sheets", requireSellerAccess, (req, res) => {
     db.all("SELECT * FROM orders ORDER BY id DESC", [], (oErr, orders) => {
-      db.all(
-        `SELECT w.*, COALESCE(z.zoom_link, '') AS zoom_link
-         FROM workshops w
-         LEFT JOIN workshop_zoom_links z ON w.id = z.workshop_id
-         ORDER BY w.id DESC`,
-        [],
-        (wErr, workshops) => {
-          const activeWorkshops = workshops || [];
-          const wsTitleMap = new Map();
-          activeWorkshops.forEach(w => wsTitleMap.set(String(w.id), w.title || ""));
+      db.all("SELECT * FROM workshops ORDER BY id DESC", [], (wErr, workshops) => {
+        const wsTitleMap = new Map();
+        (workshops || []).forEach(w => wsTitleMap.set(String(w.id), w.title || ""));
 
-          if (activeWorkshops.length === 0) {
-            db.run("DELETE FROM workshop_registrations", () => {});
-            db.run("DELETE FROM workshop_zoom_links", () => {});
-            return res.json({
-              orders: orders || [],
-              registrations: [],
-              workshops: []
-            });
-          } else {
-            const ids = activeWorkshops.map(w => Number(w.id)).filter(n => !Number.isNaN(n));
-            if (ids.length > 0) {
-              const placeholders = ids.map(() => "?").join(",");
-              db.run(`DELETE FROM workshop_registrations WHERE workshop_id IS NOT NULL AND workshop_id NOT IN (${placeholders})`, ids, () => {});
-              db.run(`DELETE FROM workshop_zoom_links WHERE workshop_id NOT IN (${placeholders})`, ids, () => {});
+        db.all("SELECT * FROM workshop_registrations ORDER BY id DESC", [], (rErr, registrations) => {
+          const seen = new Set();
+          const regList = [];
+
+          for (const r of (registrations || [])) {
+            const norm = normalizeRegistrationRow(r, wsTitleMap.get(String(r.workshop_id)));
+            if (!norm.name && !norm.email) continue;
+            const key = `${norm.email.toLowerCase()}|${norm.name.toLowerCase()}|${norm.workshop_id || ""}`;
+            if (!seen.has(key)) {
+              seen.add(key);
+              regList.push(norm);
             }
           }
 
-          db.all("SELECT * FROM workshop_registrations ORDER BY id DESC", [], (rErr, registrations) => {
-            const seen = new Set();
-            const regList = [];
-
-            for (const r of (registrations || [])) {
-              if (r.workshop_id != null && !wsTitleMap.has(String(r.workshop_id))) continue;
-              const norm = normalizeRegistrationRow(r, wsTitleMap.get(String(r.workshop_id)));
-              if (!norm.name && !norm.email) continue;
-              const key = `${norm.email.toLowerCase()}|${norm.name.toLowerCase()}|${norm.workshop_id || ""}`;
-              if (!seen.has(key)) {
-                seen.add(key);
-                regList.push(norm);
-              }
-            }
-
-            res.json({
-              orders: orders || [],
-              registrations: regList,
-              workshops: activeWorkshops
-            });
+          res.json({
+            orders: orders || [],
+            registrations: regList,
+            workshops: workshops || []
           });
-        }
-      );
+        });
+      });
     });
   });
 }
