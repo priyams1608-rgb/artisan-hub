@@ -425,6 +425,55 @@ app.post('/api/artworks', authenticateToken, async (req, res) => {
   }
 });
 require('./email-zoom-upgrade').initArtisanUpgrades(app, db);
+app.post('/api/artworks/upload-image', authenticateToken, async (req, res) => {
+  try {
+    if (req.user.role !== 'seller') return res.status(403).json({ error: 'Seller access required.' });
+    const { fileName, dataUrl } = req.body || {};
+    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+      return res.status(400).json({ error: 'Please select a valid image file.' });
+    }
+    const match = dataUrl.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
+    if (!match) return res.status(400).json({ error: 'Invalid image encoding.' });
+    const ext = match[1].replace('jpeg', 'jpg').replace('+xml', '');
+    const safeBase = String(fileName || 'artwork').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40) || 'artwork';
+    const finalName = `${Date.now()}-${safeBase}.${ext}`;
+    const imgDir = require('path').join(__dirname, 'public', 'image');
+    if (!fs.existsSync(imgDir)) fs.mkdirSync(imgDir, { recursive: true });
+    fs.writeFileSync(require('path').join(imgDir, finalName), Buffer.from(match[2], 'base64'));
+    res.json({ image_url: `/image/${finalName}` });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to upload image: ' + err.message });
+  }
+});
+
+app.put('/api/artworks/:id', authenticateToken, async (req, res) => {
+  try {
+    if (req.user.role !== 'seller') return res.status(403).json({ error: 'Seller access required.' });
+    const artworkId = parseInt(req.params.id, 10);
+    const cleanTitle = String((req.body && req.body.title) || '').trim();
+    if (!cleanTitle) return res.status(400).json({ error: 'Artwork title cannot be empty.' });
+    await dbRun('UPDATE artworks SET title = ? WHERE id = ?', [cleanTitle, artworkId]);
+    const updated = await dbGet('SELECT * FROM artworks WHERE id = ?', [artworkId]);
+    if (!updated) return res.status(404).json({ error: 'Artwork not found.' });
+    res.json({ message: 'Artwork renamed successfully.', artwork: updated });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to rename artwork.' });
+  }
+});
+
+app.delete('/api/artworks/:id', authenticateToken, async (req, res) => {
+  try {
+    if (req.user.role !== 'seller') return res.status(403).json({ error: 'Seller access required.' });
+    const artworkId = parseInt(req.params.id, 10);
+    const existing = await dbGet('SELECT * FROM artworks WHERE id = ?', [artworkId]);
+    if (!existing) return res.status(404).json({ error: 'Artwork not found.' });
+    await dbRun('DELETE FROM artworks WHERE id = ?', [artworkId]);
+    res.json({ message: `Removed "${existing.title}".`, id: artworkId });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to delete artwork.' });
+  }
+});
+
 app.put('/api/artworks/:id/stock', authenticateToken, async (req, res) => {
   try {
     if (req.user.role !== 'seller') return res.status(403).json({ error: 'Seller access required.' });

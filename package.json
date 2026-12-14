@@ -12,5 +12,8 @@
     "jsonwebtoken": "^9.0.2",
     "nodemailer": "^6.9.13",
     "sqlite3": "^5.1.7"
+  },
+  "devDependencies": {
+    "selenium-webdriver": "^4.51.0"
   }
 }

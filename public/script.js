@@ -1248,7 +1248,12 @@ document.addEventListener('DOMContentLoaded', () => {
       .map(
         (art) => `
         <tr>
-          <td><strong>${art.title}</strong></td>
+          <td>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <input type="text" value="${String(art.title).replace(/"/g, '&quot;')}" id="titleInput_${art.id}" style="padding:4px 8px;border:1px solid #d6d3d1;border-radius:6px;min-width:150px;font-weight:600;" />
+              <button type="button" class="btn btn-secondary btn-sm explicit-rename-btn" data-id="${art.id}">Rename</button>
+            </div>
+          </td>
           <td>${art.category}</td>
           <td>₹${Number(art.price).toLocaleString('en-IN')}</td>
           <td><strong>${art.stock}</strong></td>
