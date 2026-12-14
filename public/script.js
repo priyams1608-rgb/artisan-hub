@@ -1090,6 +1090,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('addArtworkForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    let resolvedImageUrl = document.getElementById('newArtImage').value.trim();
+    const fileInput = document.getElementById('newArtImageFile');
+    if (fileInput && fileInput.files && fileInput.files[0]) {
+      const file = fileInput.files[0];
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const upRes = await fetch('/api/artworks/upload-image', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ fileName: file.name, dataUrl }),
+      });
+      const upData = await upRes.json();
+      if (!upRes.ok) {
+        showToast(upData.error || 'Image upload failed.');
+        return;
+      }
+      resolvedImageUrl = upData.image_url;
+    }
     const res = await fetch('/api/artworks', {
       method: 'POST',
       headers: {
@@ -1103,7 +1128,7 @@ document.addEventListener('DOMContentLoaded', () => {
         stock: parseInt(document.getElementById('newArtStock').value, 10),
         medium: document.getElementById('newArtMedium').value.trim(),
         dimensions: document.getElementById('newArtDimensions').value.trim(),
-        image_url: document.getElementById('newArtImage').value.trim(),
+        image_url: resolvedImageUrl,
       }),
     });
     if (res.ok) {
