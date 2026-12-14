@@ -1288,6 +1288,9 @@ document.addEventListener('DOMContentLoaded', () => {
               <button class="btn btn-primary btn-sm explicit-stock-update-btn" data-id="${art.id}">
                 Update
               </button>
+              <button type="button" class="btn btn-sm explicit-delete-art-btn" data-id="${art.id}" style="background:#b91c1c;color:#fff;border:none;margin-left:4px;">
+                Remove
+              </button>
             </div>
           </td>
         </tr>`
@@ -1312,6 +1315,52 @@ document.addEventListener('DOMContentLoaded', () => {
           await fetchArtworks();
         } else {
           showToast(data.error || 'Stock update failed.');
+        }
+      });
+    });
+
+    tbody.querySelectorAll('.explicit-rename-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const artId = btn.getAttribute('data-id');
+        const newTitle = document.getElementById(`titleInput_${artId}`).value.trim();
+        if (!newTitle) {
+          showToast('Please enter a valid artwork name.');
+          return;
+        }
+        const res = await fetch(`/api/artworks/${artId}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({ title: newTitle }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          showToast(`Artwork renamed to "${data.artwork.title}".`);
+          await fetchArtworks();
+        } else {
+          showToast(data.error || 'Failed to rename artwork.');
+        }
+      });
+    });
+
+    tbody.querySelectorAll('.explicit-delete-art-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const artId = btn.getAttribute('data-id');
+        if (!confirm('Are you sure you want to remove this artwork?')) return;
+        const res = await fetch(`/api/artworks/${artId}`, {
+          method: 'DELETE',
+          headers: {
+            Authorization: `Bearer ${authToken}`,
+          },
+        });
+        const data = await res.json();
+        if (res.ok) {
+          showToast(data.message || 'Artwork removed.');
+          await fetchArtworks();
+        } else {
+          showToast(data.error || 'Failed to remove artwork.');
         }
       });
     });
